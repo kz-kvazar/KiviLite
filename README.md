@@ -6,9 +6,10 @@
 (MStar / Kivi / Funshion, Android 5–7). Собран и проверен на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версия 2.0.1.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.1
-(ревизия кода и оптимизация), 2.0 (разложение по SOLID, `MainActivity` 2 549 → 559 строк),
-1.7 (кнопка «Обновить»), 1.6 (погодные эффекты).
+**Версия 2.0.2.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.2
+(точка сборки `Deps`, меню и шапка вынесены из экрана), 2.0.1 (ревизия кода и оптимизация),
+2.0 (разложение по SOLID, `MainActivity` 2 549 → 559 строк), 1.7 (кнопка «Обновить»),
+1.6 (погодные эффекты).
 Полный список — [CHANGELOG.md](CHANGELOG.md), кратко — в конце файла.
 
 Главная идея: лаунчер, который **не занимает память и не греет процессор**.
@@ -17,8 +18,8 @@
 
 | Метрика | Значение |
 |---|---|
-| Размер APK | **49 623 Б** (ужатый релиз), отладочная — 57 813 Б |
-| Размер dex | **70 048 Б** после R8 (отладочная — 98 692 Б) |
+| Размер APK | **49 622 Б** (ужатый релиз), отладочная — 57 813 Б |
+| Размер dex | **70 268 Б** после R8 (отладочная — 98 692 Б) |
 | Исходный код | **2 997** строк Java, 0 XML-разметок |
 | Внешние зависимости | **нет** (только `android.jar`) |
 | Память на телевизоре | **PSS ≈ 12,0 МБ** (кэш фона в 1/8 разрешения) |
@@ -200,8 +201,9 @@ build-release.sh                        ужатый релиз: то же, но
 r8-rules.pro                            правила ужатия (что нельзя вырезать и переименовывать)
 res/values/strings.xml                  название приложения и описание службы
 res/xml/source_keys.xml                 конфиг службы доступности (перехват клавиш)
-src/com/minihome/tv/MainActivity.java   сборка частей, клавиши, меню (около 560 строк)
-src/com/minihome/tv/core/               оформление (Style), подписи (Texts), источники ТВ/USB/Лан (Sources)
+src/com/minihome/tv/MainActivity.java   сборка частей, клавиши, запуск приложений (около 520 строк)
+src/com/minihome/tv/core/               оформление (Style), подписи (Texts), источники ТВ/USB/Лан (Sources),
+                                        точка сборки (Deps)
 src/com/minihome/tv/model/              данные без поведения: AppEntry, Weather, Rates
 src/com/minihome/tv/data/               AppCatalog / HiddenApps — интерфейсы; InstalledAppCatalog / PrefsHiddenApps — реализации;
                                         CachedRepository — общий кэш, потоки и срок годности
@@ -209,8 +211,9 @@ src/com/minihome/tv/net/                Http (единственный тран�
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                 WeatherBackground — фон, сияние и частицы осадков
-src/com/minihome/tv/ui/                 HomeScreen (разметка), HomeGrid (сетка), AppGridAdapter (карточки),
-                                        CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (выделение)
+src/com/minihome/tv/ui/                 HomeScreen (разметка), HeaderBar (шапка), HomeGrid (сетка),
+                                        AppGridAdapter (карточки), AppMenu (меню), CoinIcon, TileIcon,
+                                        WeatherIcon, NetIcon, FocusFx (выделение)
 src/com/minihome/tv/PicturePanelActivity.java  панель изображения (вендорский API; наружу не выставляется)
 src/com/minihome/tv/SourceKeyService.java      служба перехвата SOURCE (сейчас выключена)
 src/com/minihome/tv/ApiProbeActivity.java      разовый зонд вендорского API в /sdcard
@@ -238,6 +241,21 @@ MIT — см. [LICENSE](LICENSE).
 Проект не связан с LG, Kivi, Funshion и MStar: названия упомянуты только для
 описания совместимости. Все товарные знаки принадлежат их владельцам.
 
+## Что нового в версии 2.0.2
+
+- **Точка сборки `core/Deps`.** Экран больше не создаёт реализации сам: `AndroidNetStatus`,
+  `InstalledAppCatalog`, `PrefsHiddenApps`, `OpenMeteoSource`, `HttpRatesSource` собираются
+  в одном месте, наружу отдаются интерфейсы — классическое внедрение зависимостей.
+- **`ui/AppMenu`** — контекстное меню и список скрытых вынесены из `MainActivity`: экран
+  просит показать меню и получает «список изменился» либо текст ошибки.
+- **`ui/HeaderBar`** — курсы, погода, сеть, часы и дата собраны в отдельном виде;
+  `HomeScreen` сократился с 309 до 216 строк.
+- Мелочи: убраны неиспользуемые импорты, сортировка подписей через `Locale.ROOT`
+  (не зависит от локали ТВ), `setRates` без массива-обёртки.
+- Проверено на ТВ: меню карточки (удалить/скрыть/отмена), список «Приховані програми»,
+  возврат приложения на экран, режим управления по `MENU`. Замеры в пределах шума:
+  холодный старт 0,81–1,18 с, PSS 12,4–12,9 МБ (у 2.0.1 — 12,2–12,7 МБ).
+
 ## Что нового в версии 2.0.1
 
 - **Ревизия кода.** `WeatherRepository` и `RatesRepository` были почти копиями — общая часть
@@ -264,16 +282,16 @@ MIT — см. [LICENSE](LICENSE).
   - **L** — `WeatherBackground` стал самостоятельным `Drawable`: сам считает плотность из
     `Context`, поэтому одинаково работает и в активности, и в любом другом месте.
   - **I** — узкие интерфейсы: `NetStatus` (только состояние сети), `AppCatalog` (только список),
-    `HiddenApps` (только скрытые), `WeatherSource`, `RatesSource`, `HomeScreen.Host`,
+    `HiddenApps` (только скрытые), `WeatherRepository`, `RatesRepository`, `HomeScreen.Host`,
     `HomeGrid.Host`, `AppGridAdapter.Host` — вместо одного «универсального» интерфейса.
   - **D** — зависимости идут от интерфейсов: экран держит `NetStatus`, `AppCatalog`,
-    `HiddenApps`, `WeatherSource`, `RatesSource`, а не их реализации; заменить сеть,
-    источник погоды или курсов можно, не трогая экран.
+    `HiddenApps`, `WeatherRepository`, `RatesRepository`, а реализации собирает `core/Deps`;
+    заменить сеть, источник погоды или курсов можно, не трогая экран.
 - Поведение прежнее: сетка, прокрутка, значки, снег/дождь, меню скрытых, режим `ОК`.
 - Проверено на ТВ 192.168.1.214: запуск, 2 ряда карточек, переход «вниз» в сетку и «вверх»
   на плитки, режим управления по `MENU`, выход по `BACK`, меню приложения по долгому `ОК`,
   переключение осадков; снег на фоне проверен сравнением двух кадров.
-  Релизная сборка на ТВ: APK 49 623 Б, dex 70 048 Б, `versionCode=201`, `versionName=2.0.1`.
+  Релизная сборка на ТВ: APK 49 622 Б, dex 70 268 Б, `versionCode=202`, `versionName=2.0.2`.
 
 ## Что было в версии 1.7
 

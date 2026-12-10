@@ -6,8 +6,9 @@
 (MStar / Kivi / Funshion, Android 5–7). Зібраний і перевірений на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версія 2.0.1.** Лаунчер стабільний і перевірений на залізі. Останні зміни: 2.0.1
-(ревізія коду й оптимізація), 2.0 (розкладено за SOLID, `MainActivity` 2 549 → 559 рядків),
+**Версія 2.0.2.** Лаунчер стабільний і перевірений на залізі. Останні зміни: 2.0.2
+(точка складання `Deps`, меню й шапку винесено з екрана), 2.0.1 (ревізія коду й оптимізація),
+2.0 (розкладено за SOLID, `MainActivity` 2 549 → 559 рядків),
 1.7 (кнопка «Оновити»), 1.6 (погодні ефекти).
 Повний список — [CHANGELOG.md](CHANGELOG.md), стисло — наприкінці файлу.
 
@@ -17,8 +18,8 @@
 
 | Метрика | Значення |
 |---|---|
-| Розмір APK | **45 525 Б** (стиснутий реліз), відладочна — 53 716 Б |
-| Розмір dex | **65 204 Б** після R8 (відладочна — 82 792 Б) |
+| Розмір APK | **49 622 Б** (стиснутий реліз), відладочна — 57 813 Б |
+| Розмір dex | **70 268 Б** після R8 (відладочна — 98 692 Б) |
 | Вихідний код | **2 997** рядків Java, 0 XML-розміток |
 | Зовнішні залежності | **немає** (тільки `android.jar`) |
 | Пам'ять на телевізорі | **PSS ≈ 12,0 МБ** (private dirty ≈ 9 МБ) |
@@ -196,8 +197,9 @@ AndroidManifest.xml                     HOME-активність, служба 
 build.ps1                               збирання: aapt2 → javac → d8 → zipalign → apksigner
 res/values/strings.xml                  назва застосунку та опис служби
 res/xml/source_keys.xml                 конфіг служби доступності (перехоплення клавіш)
-src/com/minihome/tv/MainActivity.java   збирання частин, клавіші, меню (близько 560 рядків)
-src/com/minihome/tv/core/               оформлення (Style), підписи (Texts), джерела ТБ/USB/Лан (Sources)
+src/com/minihome/tv/MainActivity.java   збирання частин, клавіші, запуск застосунків (близько 520 рядків)
+src/com/minihome/tv/core/               оформлення (Style), підписи (Texts), джерела ТБ/USB/Лан (Sources),
+                                        точка складання (Deps)
 src/com/minihome/tv/model/              дані без поведінки: AppEntry, Weather, Rates
 src/com/minihome/tv/data/               AppCatalog / HiddenApps — інтерфейси; InstalledAppCatalog / PrefsHiddenApps — реалізації;
                                         CachedRepository — спільний кеш, потоки й термін придатності
@@ -205,7 +207,8 @@ src/com/minihome/tv/net/                Http (єдиний транспорт), 
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                 WeatherBackground — фон, сяйво й частинки опадів
-src/com/minihome/tv/ui/                 HomeScreen (розмітка), HomeGrid (сітка), AppGridAdapter (картки),
+src/com/minihome/tv/ui/                 HomeScreen (розмітка), HeaderBar (шапка), HomeGrid (сітка),
+                                        AppGridAdapter (картки), AppMenu (меню),
                                         CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (виділення)
 src/com/minihome/tv/PicturePanelActivity.java  панель зображення (вендорський API; назовні не виставляється)
 src/com/minihome/tv/SourceKeyService.java      служба перехоплення SOURCE (зараз вимкнена)
@@ -234,6 +237,19 @@ MIT — див. [LICENSE](LICENSE).
 Проєкт не пов'язаний з LG, Kivi, Funshion і MStar: назви згадані лише для
 опису сумісності. Усі торгові марки належать їхнім власникам.
 
+## Що нового у версії 2.0.2
+
+- **Точка складання `core/Deps`.** Екран більше не створює реалізації сам: `AndroidNetStatus`,
+  `InstalledAppCatalog`, `PrefsHiddenApps`, `OpenMeteoSource`, `HttpRatesSource` збираються
+  в одному місці, назовні віддаються інтерфейси.
+- **`ui/AppMenu`** — контекстне меню й список прихованих винесено з `MainActivity`.
+- **`ui/HeaderBar`** — курси, погода, мережа, годинник і дата в окремому виді;
+  `HomeScreen` скоротився з 309 до 216 рядків.
+- Дрібниці: прибрано невикористані імпорти, сортування підписів через `Locale.ROOT`,
+  `setRates` без масиву.
+- Перевірено на ТБ: меню картки, список «Приховані програми», повернення застосунку,
+  режим керування. Заміри в межах шуму: холодний старт 0,81–1,18 с, PSS 12,4–12,9 МБ.
+
 ## Що нового у версії 2.0.1
 
 - **Ревізія коду.** `WeatherRepository` і `RatesRepository` були майже копіями: спільну частину
@@ -257,14 +273,14 @@ MIT — див. [LICENSE](LICENSE).
   - **O** — нове джерело даних додається реалізацією `WeatherSource` / `RatesSource`,
     новий вид списку — реалізацією `AppCatalog`; наявні класи правити не потрібно.
   - **L** — `WeatherBackground` став самостійним `Drawable`: сам рахує щільність із `Context`.
-  - **I** — вузькі інтерфейси: `NetStatus`, `AppCatalog`, `HiddenApps`, `WeatherSource`,
-    `RatesSource`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
-  - **D** — залежності від інтерфейсів, а не від реалізацій: мережу, погоду чи курси можна
-    замінити, не чіпаючи екран.
+  - **I** — вузькі інтерфейси: `NetStatus`, `AppCatalog`, `HiddenApps`, `WeatherRepository`,
+    `RatesRepository`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
+  - **D** — залежності від інтерфейсів, а не від реалізацій: мережу, каталог, схованку
+    й репозиторії збирає `core/Deps`; джерело можна замінити, не чіпаючи екран.
 - Поведінка та сама: сітка, прокрутка, значки, сніг/дощ, меню прихованих, режим `ОК`.
 - Перевірено на ТБ 192.168.1.214: запуск, два ряди карток, перехід «вниз» у сітку та «вгору»
   на плитки, режим керування по `MENU`, вихід по `BACK`, меню застосунку довгим `ОК`,
-  перемикання опадів. APK 49 623 Б, dex 70 048 Б, `versionCode=201`, `versionName=2.0.1` (релізна збірка на ТБ).
+  перемикання опадів. APK 49 622 Б, dex 70 268 Б, `versionCode=202`, `versionName=2.0.2` (релізна збірка на ТБ).
 
 ## Що було у версії 1.7
 

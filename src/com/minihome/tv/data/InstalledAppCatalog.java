@@ -70,7 +70,7 @@ public final class InstalledAppCatalog implements AppCatalog {
             label = String.valueOf(ri.loadLabel(pm));
             labels.put(pkg, label);
         }
-        if (!lowerNames.containsKey(pkg)) lowerNames.put(pkg, label.toLowerCase());
+        if (!lowerNames.containsKey(pkg)) lowerNames.put(pkg, label.toLowerCase(java.util.Locale.ROOT));
         return label;
     }
 

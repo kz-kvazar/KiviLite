@@ -6,9 +6,10 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.1.** The launcher is stable and verified on real hardware. Latest changes: 2.0.1
-(code review and optimisation), 2.0 (SOLID split, `MainActivity` 2,549 → 559 lines),
-1.7 (the "Update" key), 1.6 (weather effects).
+**Version 2.0.2.** The launcher is stable and verified on real hardware. Latest changes: 2.0.2
+(a `Deps` composition root, menu and header moved out of the screen), 2.0.1 (code review and
+optimisation), 2.0 (SOLID split, `MainActivity` 2,549 → 559 lines), 1.7 (the "Update" key),
+1.6 (weather effects).
 Full list — [CHANGELOG.md](CHANGELOG.md), summary at the end of this file.
 
 The point: a launcher that **wastes neither RAM nor CPU**. No libraries, no XML
@@ -17,8 +18,8 @@ on a `Canvas`.
 
 | Metric | Value |
 |---|---|
-| APK size | **45,525 B** (minified release), debug build — 53,716 B |
-| dex size | **65,204 B** after R8 (debug build — 82,792 B) |
+| APK size | **49,622 B** (minified release), debug build — 57,813 B |
+| dex size | **70,268 B** after R8 (debug build — 98,692 B) |
 | Source | **2 997** lines of Java, 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
@@ -192,8 +193,9 @@ AndroidManifest.xml                     HOME activity, SOURCE service, permissio
 build.ps1                               build: aapt2 → javac → d8 → zipalign → apksigner
 res/values/strings.xml                  app name and service description
 res/xml/source_keys.xml                 accessibility service config (key filtering)
-src/com/minihome/tv/MainActivity.java   wiring, keys and menus (about 560 lines)
-src/com/minihome/tv/core/               styling (Style), labels (Texts), TV/USB/LAN sources (Sources)
+src/com/minihome/tv/MainActivity.java   wiring, keys and app launching (about 520 lines)
+src/com/minihome/tv/core/               styling (Style), labels (Texts), TV/USB/LAN sources (Sources),
+                                        composition root (Deps)
 src/com/minihome/tv/model/              data without behaviour: AppEntry, Weather, Rates
 src/com/minihome/tv/data/               AppCatalog / HiddenApps — interfaces; InstalledAppCatalog / PrefsHiddenApps — implementations;
                                         CachedRepository — shared cache, threads and TTL
@@ -201,8 +203,9 @@ src/com/minihome/tv/net/                Http (single transport), NetStatus — i
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                  WeatherBackground — background, glow and precipitation particles
-src/com/minihome/tv/ui/                  HomeScreen (layout), HomeGrid (grid), AppGridAdapter (cards),
-                                        CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (focus highlight)
+src/com/minihome/tv/ui/                  HomeScreen (layout), HeaderBar (header), HomeGrid (grid),
+                                        AppGridAdapter (cards), AppMenu (menus), CoinIcon, TileIcon,
+                                        WeatherIcon, NetIcon, FocusFx (focus highlight)
 src/com/minihome/tv/PicturePanelActivity.java  picture panel (vendor API; not exposed)
 src/com/minihome/tv/SourceKeyService.java      SOURCE key interception service (currently disabled)
 src/com/minihome/tv/ApiProbeActivity.java      one-shot vendor API probe into /sdcard
@@ -230,6 +233,20 @@ MIT — see [LICENSE](LICENSE).
 Not affiliated with LG, Kivi, Funshion or MStar; those names appear only to describe
 compatibility. All trademarks belong to their owners.
 
+## What's new in version 2.0.2
+
+- **`core/Deps` composition root.** The screen no longer instantiates implementations itself:
+  `AndroidNetStatus`, `InstalledAppCatalog`, `PrefsHiddenApps`, `OpenMeteoSource` and
+  `HttpRatesSource` are wired in one place, and only interfaces go out.
+- **`ui/AppMenu`** — the context menu and the hidden-apps list moved out of `MainActivity`:
+  the screen asks to show the menu and receives "list changed" or an error message.
+- **`ui/HeaderBar`** — rates, weather, network, clock and date live in a separate view;
+  `HomeScreen` shrank from 309 to 216 lines.
+- Small things: unused imports removed, label sorting via `Locale.ROOT`, `setRates` without
+  a wrapper array.
+- Verified on the TV: card menu (delete/hide/cancel), "Приховані програми" list, restoring an
+  app, hidden-item menu. Timings within noise: cold start 0.81–1.18 s, PSS 12.4–12.9 MB.
+
 ## What's new in version 2.0.1
 
 - **Code review.** `WeatherRepository` and `RatesRepository` were near-copies: the shared part
@@ -256,14 +273,14 @@ compatibility. All trademarks belong to their owners.
     stay untouched.
   - **L** — `WeatherBackground` is a standalone `Drawable` now: it reads density from its
     `Context`, so it behaves the same anywhere it is attached.
-  - **I** — narrow interfaces: `NetStatus`, `AppCatalog`, `HiddenApps`, `WeatherSource`,
-    `RatesSource`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
-  - **D** — code depends on interfaces, not implementations: network, weather or rate source
-    can be swapped without touching the screen.
+  - **I** — narrow interfaces: `NetStatus`, `AppCatalog`, `HiddenApps`, `WeatherRepository`,
+    `RatesRepository`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
+  - **D** — code depends on interfaces, not implementations: `core/Deps` wires the network,
+    catalog, hidden-store and repositories, so a source can be swapped without touching the screen.
 - Behaviour is unchanged: grid, scrolling, icons, snow/rain, hidden menu, OK-key edit mode.
 - Verified on the TV at 192.168.1.214: launch, two card rows, DOWN into the grid and UP to the
   tiles, edit mode with MENU, exit with BACK, app menu on a long OK, precipitation switching.
-  APK 49,623 B, dex 70,048 B, `versionCode=201`, `versionName=2.0.1` (release build on the TV).
+  APK 49,622 B, dex 70,268 B, `versionCode=202`, `versionName=2.0.2` (release build on the TV).
 
 ## What's new in version 1.7
 

@@ -1,14 +1,11 @@
 package com.minihome.tv;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.KeyEvent;
@@ -16,23 +13,20 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.Toast;
 
+import com.minihome.tv.core.Deps;
 import com.minihome.tv.core.Sources;
 import com.minihome.tv.core.Style;
 import com.minihome.tv.core.Texts;
 import com.minihome.tv.data.AppCatalog;
 import com.minihome.tv.data.HiddenApps;
-import com.minihome.tv.data.InstalledAppCatalog;
-import com.minihome.tv.data.PrefsHiddenApps;
 import com.minihome.tv.model.AppEntry;
-import com.minihome.tv.net.AndroidNetStatus;
 import com.minihome.tv.net.NetStatus;
-import com.minihome.tv.rates.HttpRatesSource;
 import com.minihome.tv.rates.Rates;
 import com.minihome.tv.rates.RatesRepository;
 import com.minihome.tv.ui.AppGridAdapter;
+import com.minihome.tv.ui.AppMenu;
 import com.minihome.tv.ui.HomeGrid;
 import com.minihome.tv.ui.HomeScreen;
-import com.minihome.tv.weather.OpenMeteoSource;
 import com.minihome.tv.weather.Weather;
 import com.minihome.tv.weather.WeatherEffects;
 import com.minihome.tv.weather.WeatherRepository;
@@ -62,6 +56,7 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private AppCatalog catalog;
     private HiddenApps hidden;
     private NetStatus net;
+    private AppMenu menu;
     private WeatherRepository weather;
     private RatesRepository rates;
 
@@ -149,9 +144,20 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         style = new Style(this);
-        net = new AndroidNetStatus(this);
-        hidden = new PrefsHiddenApps(this);
-        catalog = new InstalledAppCatalog(this);
+        Deps deps = new Deps(this);
+        net = deps.net;
+        hidden = deps.hidden;
+        catalog = deps.catalog;
+        menu = new AppMenu(this, hidden, new AppMenu.Host() {
+            public void onListChanged() {
+                loadApps();
+                grid.focusPosition(lastGridPos, apps.size());
+            }
+
+            public void onError(String message) {
+                showError(message);
+            }
+        });
 
         screen = new HomeScreen(this, style, this, this);
         grid = screen.grid();
@@ -177,13 +183,13 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
             }
         });
 
-        weather = new WeatherRepository(getApplicationContext(), new OpenMeteoSource(), net);
+        weather = deps.weather;
         weather.setListener(new WeatherRepository.Listener() {
             public void onWeather(Weather w) {
                 showWeather(w);
             }
         });
-        rates = new RatesRepository(getApplicationContext(), new HttpRatesSource(), net);
+        rates = deps.rates;
         rates.setListener(new RatesRepository.Listener() {
             public void onRates(Rates r) {
                 screen.setRates(r.usd, r.eur, r.btc, r.eth);
@@ -423,66 +429,11 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     }
 
     private void appMenu(AppEntry e) {
-        appMenuForPackage(e.pkg, e.label, hidden.isHidden(e.pkg));
-    }
-
-    /** Действия для приложения: удалить, скрыть, вернуть. */
-    private void appMenuForPackage(final String pkg, String label, final boolean hid) {
-        String[] items = Texts.appMenu(hid);
-        new AlertDialog.Builder(this)
-                .setTitle(label)
-                .setItems(items, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        boolean restoreFirst = hid;
-                        if (restoreFirst && which == 0) {
-                            hidden.show(pkg);
-                            loadApps();
-                            grid.focusPosition(lastGridPos, apps.size());
-                        } else if ((restoreFirst && which == 1) || (!restoreFirst && which == 0)) {
-                            uninstall(pkg);
-                        } else if (!restoreFirst && which == 1) {
-                            hidden.hide(pkg);
-                            loadApps();
-                            grid.focusPosition(lastGridPos, apps.size());
-                        }
-                    }
-                })
-                .show();
+        menu.showFor(e.pkg, e.label, hidden.isHidden(e.pkg));
     }
 
     private void hiddenMenu() {
-        final List<String> pkgs = new ArrayList<String>(hidden.all());
-        java.util.Collections.sort(pkgs);
-        final String[] labels = new String[pkgs.size()];
-        for (int i = 0; i < pkgs.size(); i++) labels[i] = labelOf(pkgs.get(i));
-        new AlertDialog.Builder(this)
-                .setTitle(Texts.of(Texts.HIDDEN_TITLE))
-                .setItems(labels, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        appMenuForPackage(pkgs.get(which), labels[which], true);
-                    }
-                })
-                .setNegativeButton(Texts.of(Texts.CANCEL), null)
-                .show();
-    }
-
-    private String labelOf(String pkg) {
-        try {
-            android.content.pm.PackageManager pm = getPackageManager();
-            return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
-        } catch (Exception e) {
-            return pkg;
-        }
-    }
-
-    private void uninstall(String pkg) {
-        try {
-            Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
-            del.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(del);
-        } catch (Exception e) {
-            showError(e.toString());
-        }
+        menu.showHiddenList();
     }
 
     // ============ Клавиши и фокус ============
