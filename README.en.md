@@ -248,7 +248,7 @@ compatibility. All trademarks belong to their owners.
 - Behaviour is unchanged: grid, scrolling, icons, snow/rain, hidden menu, OK-key edit mode.
 - Verified on the TV at 192.168.1.214: launch, two card rows, DOWN into the grid and UP to the
   tiles, edit mode with MENU, exit with BACK, app menu on a long OK, precipitation switching.
-  APK 57,815 B, dex 97,492 B, `versionName=2.0.0`.
+  APK 49,621 B, dex 69,988 B, `versionCode=200`, `versionName=2.0.0` (release build on the TV).
 
 ## What's new in version 1.7
 
