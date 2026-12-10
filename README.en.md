@@ -6,8 +6,9 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 1.7.** The launcher is stable and verified on real hardware. Latest changes:
-1.7 (the "Update" key), 1.6 (weather effects), 1.5 (larger focus), 1.4 (live aurora, 1/8 cache).
+**Version 2.0.1.** The launcher is stable and verified on real hardware. Latest changes: 2.0.1
+(code review and optimisation), 2.0 (SOLID split, `MainActivity` 2,549 → 559 lines),
+1.7 (the "Update" key), 1.6 (weather effects).
 Full list — [CHANGELOG.md](CHANGELOG.md), summary at the end of this file.
 
 The point: a launcher that **wastes neither RAM nor CPU**. No libraries, no XML
