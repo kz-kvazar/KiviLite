@@ -1,5 +1,34 @@
 # История версий
 
+## 2.0
+- **Рефакторинг по SOLID.** `MainActivity.java` — 2 549 → 559 строк. Экран теперь только
+  собирает части, обрабатывает клавиши и меню; логика разложена по пакетам:
+  `core` (Style, Texts, Sources), `model` (AppEntry, Weather, Rates), `data` (AppCatalog,
+  InstalledAppCatalog, HiddenApps, PrefsHiddenApps), `net` (Http, NetStatus, AndroidNetStatus),
+  `weather` (WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository),
+  `rates` (RatesSource, HttpRatesSource, RatesRepository), `fx` (WeatherBackground),
+  `ui` (HomeScreen, HomeGrid, AppGridAdapter, CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx).
+- **S**: у класса одна задача — оформление отдельно от разметки, список приложений отдельно
+  от скрытых, погода и курсы отдельно от экрана, фон отдельно от активности.
+- **O**: новый источник погоды/курсов — новая реализация `WeatherSource`/`RatesSource`,
+  новый вид списка — новая реализация `AppCatalog`; существующие классы не правятся.
+- **L**: `WeatherBackground` стал самостоятельным `Drawable` и сам считает плотность из
+  `Context`, поэтому не зависит от полей активности.
+- **I**: вместо одного большого интерфейса — узкие: `NetStatus`, `AppCatalog`, `HiddenApps`,
+  `WeatherSource`, `RatesSource`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
+- **D**: экран держит `NetStatus`, `AppCatalog`, `HiddenApps`, репозитории — от интерфейсов.
+- **Переименование `notify` → `emit`** в репозиториях: имя `notify` перекрывалось
+  семантикой `Object.notify()`.
+- **Прокрутка рядами** перенесена в `HomeGrid.scrollByRow()` — формула 1.9.5 сохранена
+  (`card.getTop() + pitch - paddingTop`, guard по числу элементов), клип по границам сетки —
+  в `HomeGrid.dispatchDraw()`.
+- **Проверено на ТВ** 192.168.1.214 (`versionName=2.0.0`, dex 97 492 Б, APK 57 815 Б):
+  запуск, шапка с курсами/погодой/часами, ряд плиток, два ряда карточек, `DOWN` в сетку и
+  `UP` обратно на плитки, режим управления по `MENU`, выход по `BACK`, меню приложения по
+  долгому `ОК`, переключение осадков командой `com.minihome.tv.WX`.
+- Исходник монолита до переноса: `MainActivity.java.pre-1.93` плюс `work/fix_v193.py`,
+  `fix_v194.py`, `fix_v195.py` — из них собирается 1.9.5.
+
 ## 1.7
 - **Кнопка «Обновить»** (значок пламени) в вендорской панели Kivi больше не открывает
   настройки Android TV: она шлёт лаунчеру запрос `com.minihome.tv.action.REFRESH`, и лаунчер

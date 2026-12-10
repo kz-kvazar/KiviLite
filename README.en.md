@@ -191,7 +191,16 @@ AndroidManifest.xml                     HOME activity, SOURCE service, permissio
 build.ps1                               build: aapt2 → javac → d8 → zipalign → apksigner
 res/values/strings.xml                  app name and service description
 res/xml/source_keys.xml                 accessibility service config (key filtering)
-src/com/minihome/tv/MainActivity.java   home screen: header, tiles, grid, edit mode
+src/com/minihome/tv/MainActivity.java   wiring, keys and menus (about 560 lines)
+src/com/minihome/tv/core/               styling (Style), labels (Texts), TV/USB/LAN sources (Sources)
+src/com/minihome/tv/model/              data without behaviour: AppEntry, Weather, Rates
+src/com/minihome/tv/data/               AppCatalog / HiddenApps — interfaces; InstalledAppCatalog / PrefsHiddenApps — implementations
+src/com/minihome/tv/net/                Http (single transport), NetStatus — interface, AndroidNetStatus — implementation
+src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
+src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
+src/com/minihome/tv/fx/                  WeatherBackground — background, glow and precipitation particles
+src/com/minihome/tv/ui/                  HomeScreen (layout), HomeGrid (grid), AppGridAdapter (cards),
+                                        CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (focus highlight)
 src/com/minihome/tv/PicturePanelActivity.java  picture panel (vendor API; not exposed)
 src/com/minihome/tv/SourceKeyService.java      SOURCE key interception service (currently disabled)
 src/com/minihome/tv/ApiProbeActivity.java      one-shot vendor API probe into /sdcard
@@ -218,6 +227,28 @@ MIT — see [LICENSE](LICENSE).
 
 Not affiliated with LG, Kivi, Funshion or MStar; those names appear only to describe
 compatibility. All trademarks belong to their owners.
+
+## What's new in version 2.0
+
+- **The launcher is split along SOLID principles.** `MainActivity.java` shrank from 2,549 to
+  559 lines: the screen only wires parts together and reacts to input; everything else lives
+  in its own class.
+  - **S** — one job per class: `Style` is styling only, `Texts` labels only, `InstalledAppCatalog`
+    the app list only, `WeatherRepository` weather only, `WeatherBackground` the background only,
+    `HomeGrid` the grid only, `AppGridAdapter` the cards only.
+  - **O** — a new data source (another weather or rate feed) is a new `WeatherSource` /
+    `RatesSource` implementation, a new list flavour is a new `AppCatalog`; existing classes
+    stay untouched.
+  - **L** — `WeatherBackground` is a standalone `Drawable` now: it reads density from its
+    `Context`, so it behaves the same anywhere it is attached.
+  - **I** — narrow interfaces: `NetStatus`, `AppCatalog`, `HiddenApps`, `WeatherSource`,
+    `RatesSource`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
+  - **D** — code depends on interfaces, not implementations: network, weather or rate source
+    can be swapped without touching the screen.
+- Behaviour is unchanged: grid, scrolling, icons, snow/rain, hidden menu, OK-key edit mode.
+- Verified on the TV at 192.168.1.214: launch, two card rows, DOWN into the grid and UP to the
+  tiles, edit mode with MENU, exit with BACK, app menu on a long OK, precipitation switching.
+  APK 57,815 B, dex 97,492 B, `versionName=2.0.0`.
 
 ## What's new in version 1.7
 

@@ -195,7 +195,16 @@ AndroidManifest.xml                     HOME-активність, служба 
 build.ps1                               збирання: aapt2 → javac → d8 → zipalign → apksigner
 res/values/strings.xml                  назва застосунку та опис служби
 res/xml/source_keys.xml                 конфіг служби доступності (перехоплення клавіш)
-src/com/minihome/tv/MainActivity.java   головний екран: шапка, плитки, сітка, режим зміни
+src/com/minihome/tv/MainActivity.java   збирання частин, клавіші, меню (близько 560 рядків)
+src/com/minihome/tv/core/               оформлення (Style), підписи (Texts), джерела ТБ/USB/Лан (Sources)
+src/com/minihome/tv/model/              дані без поведінки: AppEntry, Weather, Rates
+src/com/minihome/tv/data/               AppCatalog / HiddenApps — інтерфейси; InstalledAppCatalog / PrefsHiddenApps — реалізації
+src/com/minihome/tv/net/                Http (єдиний транспорт), NetStatus — інтерфейс, AndroidNetStatus — реалізація
+src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
+src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
+src/com/minihome/tv/fx/                 WeatherBackground — фон, сяйво й частинки опадів
+src/com/minihome/tv/ui/                 HomeScreen (розмітка), HomeGrid (сітка), AppGridAdapter (картки),
+                                        CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (виділення)
 src/com/minihome/tv/PicturePanelActivity.java  панель зображення (вендорський API; назовні не виставляється)
 src/com/minihome/tv/SourceKeyService.java      служба перехоплення SOURCE (зараз вимкнена)
 src/com/minihome/tv/ApiProbeActivity.java      разовий зонд вендорського API у /sdcard
@@ -223,7 +232,26 @@ MIT — див. [LICENSE](LICENSE).
 Проєкт не пов'язаний з LG, Kivi, Funshion і MStar: назви згадані лише для
 опису сумісності. Усі торгові марки належать їхнім власникам.
 
-## Що нового у версії 1.7
+## Що нового у версії 2.0
+
+- **Лаунчер розкладено за принципами SOLID.** `MainActivity.java` схуд із 2 549 до 559 рядків:
+  екран лише збирає частини й реагує на дії, решта — в окремих класах.
+  - **S** — у кожного класу одна задача: `Style` лише оформлення, `Texts` лише підписи,
+    `InstalledAppCatalog` лише список застосунків, `WeatherRepository` лише погода,
+    `WeatherBackground` лише фон, `HomeGrid` лише сітка, `AppGridAdapter` лише картки.
+  - **O** — нове джерело даних додається реалізацією `WeatherSource` / `RatesSource`,
+    новий вид списку — реалізацією `AppCatalog`; наявні класи правити не потрібно.
+  - **L** — `WeatherBackground` став самостійним `Drawable`: сам рахує щільність із `Context`.
+  - **I** — вузькі інтерфейси: `NetStatus`, `AppCatalog`, `HiddenApps`, `WeatherSource`,
+    `RatesSource`, `HomeScreen.Host`, `HomeGrid.Host`, `AppGridAdapter.Host`.
+  - **D** — залежності від інтерфейсів, а не від реалізацій: мережу, погоду чи курси можна
+    замінити, не чіпаючи екран.
+- Поведінка та сама: сітка, прокрутка, значки, сніг/дощ, меню прихованих, режим `ОК`.
+- Перевірено на ТБ 192.168.1.214: запуск, два ряди карток, перехід «вниз» у сітку та «вгору»
+  на плитки, режим керування по `MENU`, вихід по `BACK`, меню застосунку довгим `ОК`,
+  перемикання опадів. APK 57 815 Б, dex 97 492 Б, `versionName=2.0.0`.
+
+## Що було у версії 1.7
 
 - **Кнопка «Оновити»** (значок полум'я у вендорській панелі ТВ) більше не відкриває
   налаштувань Android: вона надсилає лаунчеру запит `com.minihome.tv.action.REFRESH`,
