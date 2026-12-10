@@ -24,3 +24,10 @@ MiniHome.apk
 
 # резервные копии исходников
 src/**/*.bak*
+MiniHome.apk
+*.idsig
+work/
+*.pre-*
+MiniHome-*-good.apk
+MiniHome-release-BROKEN.apk*
+build/
