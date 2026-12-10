@@ -1,21 +1,17 @@
 package com.minihome.tv.net;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.HashMap;
-import java.util.regex.Matcher;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
  * Транспорт для внешних данных: короткий GET с жёсткими таймаутами и разбор
  * маленьких JSON-ответов. Шаблоны регулярных выражений собираются один раз на ключ.
+ * Кэш шаблонов общий для потоков: погода и курсы ходят в сеть одновременно.
  */
 public final class Http {
 
-    private static final java.util.HashMap<String, java.util.regex.Pattern> CACHE =
-            new java.util.HashMap<String, java.util.regex.Pattern>();
+    private static final ConcurrentHashMap<String, Pattern> CACHE =
+            new ConcurrentHashMap<String, Pattern>();
 
     /** Короткий запрос: ответ маленький, соединение сразу закрываем. */
     public static String get(String url) throws Exception {

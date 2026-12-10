@@ -32,8 +32,6 @@ public final class HomeScreen {
         void onHiddenChip();
     }
 
-    private final Context ctx;
-    private final Style style;
     private final HomeScreen self = this;
 
     private final LinearLayout root;
@@ -50,11 +48,7 @@ public final class HomeScreen {
     private final NetIcon netView;
     private final TextView[] rateViews = new TextView[4];
     private View firstTile;
-    private boolean editMode;
-
     public HomeScreen(Context c, Style style, HomeGrid.Host gridHost, final Host host) {
-        this.ctx = c;
-        this.style = style;
 
         root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -284,15 +278,10 @@ public final class HomeScreen {
         netView.set(kind);
     }
 
-    /** Режим управления: подсветка кнопки и подсказка в строке над сеткой. */
+    /** Режим управления: подсказка в строке над сеткой (в обычном виде строки нет). */
     public void setEditMode(boolean on) {
-        editMode = on;
         captionView.setText(on ? Texts.HINT[Texts.lang()] : "");
         captionView.setVisibility(on ? View.VISIBLE : View.GONE);
-    }
-
-    public boolean isEditMode() {
-        return editMode;
     }
 
     public void setHiddenCount(int n) {

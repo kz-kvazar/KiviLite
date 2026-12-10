@@ -62,8 +62,7 @@ public final class AppGridAdapter extends BaseAdapter {
     private final List<AppEntry> apps;
     private final Host host;
 
-    /** Названия в исходном регистре: loadLabel — дорогой вызов, зовём один раз на пакет. */
-    private final HashMap<String, String> labels = new HashMap<String, String>();
+    /** Значки в исходном размере: loadIcon — дорогой вызов, зовём один раз на пакет. */
     private final HashMap<String, Drawable> icons = new HashMap<String, Drawable>();
 
     private boolean editable;
@@ -144,11 +143,11 @@ public final class AppGridAdapter extends BaseAdapter {
         }
     };
 
-    public AppGridAdapter(Context ctx, Style style, PackageManager pm, HomeGrid grid,
+    public AppGridAdapter(Context ctx, Style style, HomeGrid grid,
                           List<AppEntry> apps, HiddenApps hidden, Host host) {
         this.ctx = ctx;
         this.style = style;
-        this.pm = pm;
+        this.pm = ctx.getPackageManager();
         this.grid = grid;
         this.apps = apps;
         this.hidden = hidden;
@@ -160,25 +159,13 @@ public final class AppGridAdapter extends BaseAdapter {
         notifyDataSetChanged();
     }
 
-    public boolean isEditable() {
-        return editable;
-    }
-
     public void clearCaches() {
         icons.clear();
-        labels.clear();
     }
 
-    public void retain(String pkg) {
-        // Кэши живут, пока приложение в системе; чистку от удалённых делает экран.
-    }
-
-    public HashMap<String, Drawable> iconCache() {
-        return icons;
-    }
-
-    public HashMap<String, String> labelCache() {
-        return labels;
+    /** Убрать значки приложений, которых больше нет в системе. */
+    public void retainIcons(java.util.Collection<String> present) {
+        icons.keySet().retainAll(present);
     }
 
     public void cancelPendingLong() {

@@ -23,6 +23,8 @@ public final class InstalledAppCatalog implements AppCatalog {
 
     private final Context ctx;
     private final PackageManager pm;
+    /** Подписи по пакету: loadLabel — дорогой вызов, зовём один раз на установку. */
+    private final HashMap<String, String> labels = new HashMap<String, String>();
     private final HashMap<String, String> lowerNames = new HashMap<String, String>();
 
     public InstalledAppCatalog(Context ctx) {
@@ -54,17 +56,21 @@ public final class InstalledAppCatalog implements AppCatalog {
                 return c != 0 ? c : a.pkg.compareTo(b.pkg);
             }
         });
+        // Кэш подписей и имён не растёт бесконечно: удалённые приложения убираем.
+        java.util.HashSet<String> present = new java.util.HashSet<String>();
+        for (int i = 0; i < out.size(); i++) present.add(out.get(i).pkg);
+        labels.keySet().retainAll(present);
+        lowerNames.keySet().retainAll(present);
         return out;
     }
 
-    public PackageManager pm() {
-        return pm;
-    }
-
     private String labelOf(String pkg, ResolveInfo ri) {
-        String label = String.valueOf(ri.loadLabel(pm));
-        String key = pkg;
-        if (!lowerNames.containsKey(key)) lowerNames.put(key, label.toLowerCase());
+        String label = labels.get(pkg);
+        if (label == null) {
+            label = String.valueOf(ri.loadLabel(pm));
+            labels.put(pkg, label);
+        }
+        if (!lowerNames.containsKey(pkg)) lowerNames.put(pkg, label.toLowerCase());
         return label;
     }
 

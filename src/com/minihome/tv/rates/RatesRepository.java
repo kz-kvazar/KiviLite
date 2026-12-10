@@ -2,17 +2,18 @@ package com.minihome.tv.rates;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Handler;
-import android.os.Looper;
 
+import com.minihome.tv.data.CachedRepository;
 import com.minihome.tv.net.NetStatus;
 
 /**
- * Курсы с кэшем: обновление раз в 3,5 часа, показываем последнее известное значение.
- * Экран не знает ни про потоки, ни про срок годности данных.
+ * Курсы с кэшем на 3,5 часа: показываем последнее известное значение,
+ * в сеть идём только по сроку годности или по принудительному запросу.
+ * Потоки и хранение — в CachedRepository, здесь только курсы.
  */
-public final class RatesRepository {
+public final class RatesRepository extends CachedRepository<Rates> {
 
+    /** Узкий слушатель экрана: только курсы. */
     public interface Listener {
         void onRates(Rates rates);
     }
@@ -20,68 +21,42 @@ public final class RatesRepository {
     private static final String PREFS = "rates";
     private static final long TTL_MS = 12600000L;      // 3,5 часа
 
-    private final SharedPreferences prefs;
     private final RatesSource source;
-    private final NetStatus net;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-
-    private Listener listener;
-    private Rates current;
-    private boolean busy;
 
     public RatesRepository(Context ctx, RatesSource source, NetStatus net) {
-        this.prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        super(ctx, PREFS, TTL_MS, net);
         this.source = source;
-        this.net = net;
-        this.current = read();
     }
 
-    public void setListener(Listener l) {
-        listener = l;
-    }
-
-    public Rates current() {
-        return current;
-    }
-
-    public void refresh(boolean force) {
-        emit(current);
-        long age = System.currentTimeMillis() - (current == null ? 0L : current.ts);
-        if ((!force && age < TTL_MS) || busy || !net.online()) return;
-        busy = true;
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    final Rates r = source.fetch();
-                    if (r == null) return;
-                    write(r);
-                    current = r;
-                    ui.post(new Runnable() {
-                        public void run() {
-                            emit(r);
-                        }
-                    });
-                } catch (Throwable ignored) {
-                } finally {
-                    busy = false;
-                }
+    public void setListener(final Listener l) {
+        setSink(new Sink<Rates>() {
+            public void onValue(Rates r) {
+                if (l != null) l.onRates(r);
             }
-        }).start();
+        });
     }
 
-    private void emit(Rates r) {
-        if (listener != null) listener.onRates(r);
-    }
-
-    private Rates read() {
+    @Override
+    protected Rates load(SharedPreferences prefs) {
         if (!prefs.contains("ts")) return null;
         return new Rates(prefs.getString("uah", null), prefs.getString("eur", null),
                 prefs.getString("btc", null), prefs.getString("eth", null),
                 prefs.getLong("ts", 0L));
     }
 
-    private void write(Rates r) {
+    @Override
+    protected void store(SharedPreferences prefs, Rates r) {
         prefs.edit().putString("uah", r.usd).putString("eur", r.eur)
-                .putString("btc", r.btc).putString("eth", r.eth).putLong("ts", r.ts).commit();
+                .putString("btc", r.btc).putString("eth", r.eth).putLong("ts", r.ts).apply();
+    }
+
+    @Override
+    protected Rates fetch(Rates previous) throws Exception {
+        return source.fetch();
+    }
+
+    @Override
+    protected long stamp(Rates r) {
+        return r.ts;
     }
 }

@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -75,6 +74,8 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private boolean lastWasGrid = true;
     private long lastMenuAt;
     private String appsSignature;
+    /** Отпечаток набора установленных приложений: по нему чистим кэш значков. */
+    private String installedSignature;
     private String lastTimeText, lastDateText;
     private int lastNetCode = -1;
 
@@ -156,7 +157,7 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         grid = screen.grid();
         setContentView(screen.root());
 
-        adapter = new AppGridAdapter(this, style, ((InstalledAppCatalog) catalog).pm(), grid, apps, hidden, this);
+        adapter = new AppGridAdapter(this, style, grid, apps, hidden, this);
         grid.setAdapter(adapter);
         grid.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
@@ -365,21 +366,32 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private void loadApps() {
         List<AppEntry> all = catalog.list();
         HashSet<String> present = new HashSet<String>();
-        for (int i = 0; i < all.size(); i++) present.add(all.get(i).pkg);
-        if (hidden.retainOnly(present)) {
-            // Удалённые приложения убраны из скрытых — счётчик больше не врёт.
+        StringBuilder pkgs = new StringBuilder();
+        for (int i = 0; i < all.size(); i++) {
+            String p = all.get(i).pkg;
+            present.add(p);
+            pkgs.append(p).append(',');
         }
-        adapter.iconCache().keySet().retainAll(present);
+        hidden.retainOnly(present);          // удалённые приложения больше не «скрытые»
 
-        StringBuilder sig = new StringBuilder();
-        for (int i = 0; i < all.size(); i++) sig.append(all.get(i).pkg).append(',');
-        sig.append('|').append(editMode ? 1 : 0).append('|').append(hidden.size());
-        if (sig.toString().equals(appsSignature)) {
-            screen.setHiddenCount(hidden.size());
-            return;
+        // Состав установленных приложений изменился — значки в кэше устарели.
+        String installed = pkgs.toString();
+        if (!installed.equals(installedSignature)) {
+            installedSignature = installed;
+            adapter.clearCaches();
         }
-        appsSignature = sig.toString();
-        adapter.clearCaches();
+        adapter.retainIcons(present);
+
+        // Содержимое сетки зависит ещё от режима и набора скрытых.
+        StringBuilder sig = new StringBuilder(installed);
+        sig.append('|').append(editMode ? 1 : 0).append('|');
+        List<String> hid = new ArrayList<String>(hidden.all());
+        java.util.Collections.sort(hid);
+        for (int i = 0; i < hid.size(); i++) sig.append(hid.get(i)).append(',');
+        screen.setHiddenCount(hidden.size());
+        String listSig = sig.toString();
+        if (listSig.equals(appsSignature)) return;
+        appsSignature = listSig;
 
         apps.clear();
         for (int i = 0; i < all.size(); i++) {
@@ -393,7 +405,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
                 grid.fitRows();
             }
         });
-        screen.setHiddenCount(hidden.size());
     }
 
     private void reloadSoon(int delay) {
