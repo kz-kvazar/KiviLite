@@ -199,7 +199,8 @@ res/xml/source_keys.xml                 конфіг служби доступн
 src/com/minihome/tv/MainActivity.java   збирання частин, клавіші, меню (близько 560 рядків)
 src/com/minihome/tv/core/               оформлення (Style), підписи (Texts), джерела ТБ/USB/Лан (Sources)
 src/com/minihome/tv/model/              дані без поведінки: AppEntry, Weather, Rates
-src/com/minihome/tv/data/               AppCatalog / HiddenApps — інтерфейси; InstalledAppCatalog / PrefsHiddenApps — реалізації
+src/com/minihome/tv/data/               AppCatalog / HiddenApps — інтерфейси; InstalledAppCatalog / PrefsHiddenApps — реалізації;
+                                        CachedRepository — спільний кеш, потоки й термін придатності
 src/com/minihome/tv/net/                Http (єдиний транспорт), NetStatus — інтерфейс, AndroidNetStatus — реалізація
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
@@ -232,6 +233,19 @@ MIT — див. [LICENSE](LICENSE).
 
 Проєкт не пов'язаний з LG, Kivi, Funshion і MStar: назви згадані лише для
 опису сумісності. Усі торгові марки належать їхнім власникам.
+
+## Що нового у версії 2.0.1
+
+- **Ревізія коду.** `WeatherRepository` і `RatesRepository` були майже копіями: спільну частину
+  (кеш, термін придатності, потік, `Handler`) винесено в `data/CachedRepository<T>`, нащадок
+  описує лише `load/store/fetch/stamp`.
+- **Виправлено порушення інверсії залежностей:** екран більше не приводить `AppCatalog`
+  до `InstalledAppCatalog` заради `PackageManager` — адаптер бере його з `Context`.
+- **Менше зайвої роботи:** підписи застосунків кешуються за пакетом, а перемикання режиму
+  керування більше не скидає кеш значків.
+- **`Http.CACHE` потокобезпечний** (`ConcurrentHashMap`): погода й курси ходять у мережу одночасно.
+- Перевірено на ТБ: холодний старт 781 мс, PSS 13 144 КБ (було 13 628 КБ), реліз
+  `versionCode=201`, APK 49 623 Б.
 
 ## Що нового у версії 2.0
 

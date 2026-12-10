@@ -195,7 +195,8 @@ res/xml/source_keys.xml                 accessibility service config (key filter
 src/com/minihome/tv/MainActivity.java   wiring, keys and menus (about 560 lines)
 src/com/minihome/tv/core/               styling (Style), labels (Texts), TV/USB/LAN sources (Sources)
 src/com/minihome/tv/model/              data without behaviour: AppEntry, Weather, Rates
-src/com/minihome/tv/data/               AppCatalog / HiddenApps — interfaces; InstalledAppCatalog / PrefsHiddenApps — implementations
+src/com/minihome/tv/data/               AppCatalog / HiddenApps — interfaces; InstalledAppCatalog / PrefsHiddenApps — implementations;
+                                        CachedRepository — shared cache, threads and TTL
 src/com/minihome/tv/net/                Http (single transport), NetStatus — interface, AndroidNetStatus — implementation
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
@@ -228,6 +229,19 @@ MIT — see [LICENSE](LICENSE).
 
 Not affiliated with LG, Kivi, Funshion or MStar; those names appear only to describe
 compatibility. All trademarks belong to their owners.
+
+## What's new in version 2.0.1
+
+- **Code review.** `WeatherRepository` and `RatesRepository` were near-copies: the shared part
+  (cache, TTL, worker thread, `Handler`) moved to `data/CachedRepository<T>`; a subclass only
+  implements `load/store/fetch/stamp`.
+- **Dependency inversion fixed:** the screen no longer casts `AppCatalog` to
+  `InstalledAppCatalog` to reach `PackageManager` — the adapter takes it from `Context`.
+- **Less redundant work:** app labels are cached per package, and toggling edit mode no longer
+  drops the icon cache.
+- **`Http.CACHE` is thread-safe** (`ConcurrentHashMap`): weather and rates fetch in parallel.
+- Verified on the TV: cold start 781 ms, PSS 13,144 KB (was 13,628 KB), release
+  `versionCode=201`, APK 49,623 B.
 
 ## What's new in version 2.0
 

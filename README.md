@@ -203,7 +203,8 @@ res/xml/source_keys.xml                 конфиг службы доступн
 src/com/minihome/tv/MainActivity.java   сборка частей, клавиши, меню (около 560 строк)
 src/com/minihome/tv/core/               оформление (Style), подписи (Texts), источники ТВ/USB/Лан (Sources)
 src/com/minihome/tv/model/              данные без поведения: AppEntry, Weather, Rates
-src/com/minihome/tv/data/               AppCatalog / HiddenApps — интерфейсы; InstalledAppCatalog / PrefsHiddenApps — реализации
+src/com/minihome/tv/data/               AppCatalog / HiddenApps — интерфейсы; InstalledAppCatalog / PrefsHiddenApps — реализации;
+                                        CachedRepository — общий кэш, потоки и срок годности
 src/com/minihome/tv/net/                Http (единственный транспорт), NetStatus — интерфейс, AndroidNetStatus — реализация
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
@@ -236,6 +237,19 @@ MIT — см. [LICENSE](LICENSE).
 
 Проект не связан с LG, Kivi, Funshion и MStar: названия упомянуты только для
 описания совместимости. Все товарные знаки принадлежат их владельцам.
+
+## Что нового в версии 2.0.1
+
+- **Ревизия кода.** `WeatherRepository` и `RatesRepository` были почти копиями — общая часть
+  (кэш, срок годности, поток, `Handler`) вынесена в `data/CachedRepository<T>`, наследник
+  описывает только `load/store/fetch/stamp`.
+- **Нарушение инверсии зависимостей исправлено:** экран больше не приводит `AppCatalog`
+  к `InstalledAppCatalog` ради `PackageManager` — адаптер берёт его из `Context`.
+- **Меньше лишней работы:** подписи приложений кэшируются по пакету, а переключение режима
+  управления больше не сбрасывает кэш значков.
+- **`Http.CACHE` потокобезопасен** (`ConcurrentHashMap`): погода и курсы ходят в сеть одновременно.
+- Проверено на ТВ: холодный старт 781 мс, PSS 13 144 КБ (было 13 628 КБ), релиз
+  `versionCode=201`, APK 49 623 Б.
 
 ## Что нового в версии 2.0
 
