@@ -576,6 +576,14 @@ public class PicturePanelActivity extends Activity {
     /** Тонкая полоска, показывающая значение. */
     private class Bar extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** Переиспользуемая фигура: onDraw не создаёт мусор под GC. */
+        private final RectF bar = new RectF();
+
+        /** Возвращает готовый прямоугольник без создания нового объекта. */
+        private RectF rect(float l, float t, float r, float b) {
+            bar.set(l, t, r, b);
+            return bar;
+        }
         private int v = 50;
 
         Bar(android.content.Context c) {
@@ -591,9 +599,9 @@ public class PicturePanelActivity extends Activity {
         @Override
         protected void onDraw(Canvas canvas) {
             p.setColor(0x33FFFFFF);
-            canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), getHeight() / 2f, getHeight() / 2f, p);
+            canvas.drawRoundRect(rect(0, 0, getWidth(), getHeight()), getHeight() / 2f, getHeight() / 2f, p);
             p.setColor(0xFF6FC3FF);
-            canvas.drawRoundRect(new RectF(0, 0, getWidth() * v / 100f, getHeight()),
+            canvas.drawRoundRect(rect(0, 0, getWidth() * v / 100f, getHeight()),
                     getHeight() / 2f, getHeight() / 2f, p);
         }
     }

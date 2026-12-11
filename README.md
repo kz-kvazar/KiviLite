@@ -6,8 +6,9 @@
 (MStar / Kivi / Funshion, Android 5–7). Собран и проверен на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версия 2.0.3.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.3
-(язык интерфейса по системе: русский, украинский, иначе английский), 2.0.2
+**Версия 2.0.4.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.4
+(ревизия: значки рисуются без создания объектов, общая основа значков, убраны
+мёртвые строки), 2.0.3 (язык интерфейса по системе: русский, украинский, иначе английский), 2.0.2
 (точка сборки `Deps`, меню и шапка вынесены из экрана), 2.0.1 (ревизия кода и оптимизация),
 2.0 (разложение по SOLID, `MainActivity` 2 549 → 559 строк), 1.7 (кнопка «Обновить»),
 1.6 (погодные эффекты).
@@ -20,7 +21,7 @@
 | Метрика | Значение |
 |---|---|
 | Размер APK | **49 622 Б** (ужатый релиз), отладочная — 57 813 Б |
-| Размер dex | **71 392 Б** после R8 (отладочная — 98 692 Б) |
+| Размер dex | **70 804 Б** после R8 (отладочная — 98 692 Б) |
 | Исходный код | **2 997** строк Java, 0 XML-разметок |
 | Внешние зависимости | **нет** (только `android.jar`) |
 | Память на телевизоре | **PSS ≈ 12,0 МБ** (кэш фона в 1/8 разрешения) |
@@ -213,8 +214,8 @@ src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource,
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                 WeatherBackground — фон, сияние и частицы осадков
 src/com/minihome/tv/ui/                 HomeScreen (разметка), HeaderBar (шапка), HomeGrid (сетка),
-                                        AppGridAdapter (карточки), AppMenu (меню), CoinIcon, TileIcon,
-                                        WeatherIcon, NetIcon, FocusFx (выделение)
+                                        AppGridAdapter (карточки), AppMenu (меню), IconView (общая основа значков),
+                                        CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (выделение)
 src/com/minihome/tv/PicturePanelActivity.java  панель изображения (вендорский API; наружу не выставляется)
 src/com/minihome/tv/SourceKeyService.java      служба перехвата SOURCE (сейчас выключена)
 src/com/minihome/tv/ApiProbeActivity.java      разовый зонд вендорского API в /sdcard

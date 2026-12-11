@@ -8,22 +8,23 @@ import android.view.View;
  * Значок валюты, нарисованный кодом: цветной кружок с символом.
  * Отдельный View — шапка только ставит его в разметку.
  */
-public final class CoinIcon extends View {
-
-    private final float density;
-
-
-    private int dp(float v) {
-        return Math.round(v * density);
-    }
+public final class CoinIcon extends IconView {
 
         private final int kind;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** Переиспользуемые фигуры: onDraw не создаёт мусор под GC. */
+        private final RectF arc = new RectF();
+
+        /** Возвращает готовый прямоугольник без создания нового объекта. */
+        private RectF rect(float l, float t, float r, float b) {
+            arc.set(l, t, r, b);
+            return arc;
+        }
+        private final Path poly = new Path();
 
         CoinIcon(Context c, int kind) {
             super(c);
 
-            density = c.getResources().getDisplayMetrics().density;
             this.kind = kind;
         }
 
@@ -39,8 +40,8 @@ public final class CoinIcon extends View {
                 // Биткоин: буква «B» с двумя парами штрихов.
                 paint.setColor(0xFFF0A94A);
                 canvas.drawLine(w * 0.30f, h * 0.20f, w * 0.30f, h * 0.80f, paint);
-                canvas.drawArc(new RectF(w * 0.24f, h * 0.16f, w * 0.86f, h * 0.52f), -90f, 190f, false, paint);
-                canvas.drawArc(new RectF(w * 0.24f, h * 0.48f, w * 0.86f, h * 0.84f), -90f, 190f, false, paint);
+                canvas.drawArc(rect(w * 0.24f, h * 0.16f, w * 0.86f, h * 0.52f), -90f, 190f, false, paint);
+                canvas.drawArc(rect(w * 0.24f, h * 0.48f, w * 0.86f, h * 0.84f), -90f, 190f, false, paint);
                 canvas.drawLine(w * 0.44f, h * 0.10f, w * 0.44f, h * 0.24f, paint);
                 canvas.drawLine(w * 0.60f, h * 0.10f, w * 0.60f, h * 0.24f, paint);
                 canvas.drawLine(w * 0.44f, h * 0.76f, w * 0.44f, h * 0.90f, paint);
@@ -52,12 +53,14 @@ public final class CoinIcon extends View {
                 // Эфириум: ромб из четырёх граней.
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFFA9B4FF);
-                Path up = new Path();
+                Path up = poly;
+                up.reset();
                 up.moveTo(cx, h * 0.08f); up.lineTo(w * 0.84f, h * 0.54f);
                 up.lineTo(cx, h * 0.71f); up.lineTo(w * 0.16f, h * 0.54f); up.close();
                 canvas.drawPath(up, paint);
                 paint.setColor(0xFF7C89E8);
-                Path dn = new Path();
+                Path dn = poly;
+                dn.reset();
                 dn.moveTo(cx, h * 0.79f); dn.lineTo(w * 0.84f, h * 0.62f);
                 dn.lineTo(cx, h * 0.95f); dn.lineTo(w * 0.16f, h * 0.62f); dn.close();
                 canvas.drawPath(dn, paint);

@@ -78,7 +78,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("d MMMM, EEEE", Texts.locale());
 
     private static final long CLOCK_PERIOD = 15000L;
-    private static final long WEATHER_REFRESH_PERIOD = 10L * 60L * 1000L;
 
     /** Часы и раз в десять минут проверка погоды и курсов (сами решают, нужен ли запрос). */
     private final Runnable clockTick = new Runnable() {

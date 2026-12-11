@@ -8,9 +8,6 @@ import java.util.Locale;
  */
 public final class Texts {
 
-    public static final String[] APPS = {"Приложения", "Застосунки", "Apps"};
-    public static final String[] EDIT = {"Изменить", "Змінити", "Edit"};
-    public static final String[] DONE = {"Готово", "Готово", "Done"};
     public static final String[] HINT = {
         "Выберите приложение: удалить, скрыть или вернуть на экран",
         "Виберіть програму: видалити, сховати або повернути на екран",

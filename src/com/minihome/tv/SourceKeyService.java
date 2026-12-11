@@ -5,7 +5,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
 
 /**
  * Перехват кнопки SOURCE на пульте.
@@ -57,28 +56,6 @@ public class SourceKeyService extends AccessibilityService {
         } catch (Throwable t) {
             note("не смог открыть панель: " + t);
         }
-    }
-
-    /** Ищет в текущем окне пункт про изображение и нажимает его. */
-    private boolean clickPictureItem() {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return false;
-        try {
-            java.util.List<AccessibilityNodeInfo> nodes =
-                    root.findAccessibilityNodeInfosByText("Параметр");
-            for (AccessibilityNodeInfo n : nodes) {
-                CharSequence text = n.getText();
-                if (text == null) continue;
-                String s = text.toString().toLowerCase();
-                if (!s.contains("изображен") && !s.contains("зображенн")) continue;
-                AccessibilityNodeInfo target = n;
-                while (target != null && !target.isClickable()) target = target.getParent();
-                if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
-                if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
     }
 
     /** Короткий журнал: пишем в отдельном потоке, чтобы не тормозить доставку нажатий. */
