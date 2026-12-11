@@ -19,6 +19,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.minihome.tv.core.Texts;
+
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,9 +36,46 @@ public class PicturePanelActivity extends Activity {
     private static final String PREFS = "picpanel";
     private static final int[] DEFAULTS = {50, 50, 50, 50, 50, 50};
 
-    /** Подписи строк и имена столбцов в базе настроек изображения телевизора. */
-    private static final String[] LABELS = {
-            "Подсветка", "Яркость", "Контрастность", "Насыщенность", "Резкость", "Оттенок"};
+    /**
+     * Подписи строк: язык берётся из настроек телевизора, по умолчанию английский.
+     * Имена столбцов в базе изображения телевизора от языка не зависят.
+     */
+    private static String[] labels() {
+        int i = Texts.lang();
+        if (i == 0) {
+            return new String[]{"Подсветка", "Яркость", "Контрастность", "Насыщенность", "Резкость", "Оттенок"};
+        }
+        if (i == 1) {
+            return new String[]{"Підсвітка", "Яскравість", "Контрастність", "Насиченість", "Різкість", "Відтінок"};
+        }
+        return new String[]{"Backlight", "Brightness", "Contrast", "Saturation", "Sharpness", "Hue"};
+    }
+
+    private static String titleText() {
+        int i = Texts.lang();
+        return i == 0 ? "Изображение" : i == 1 ? "Зображення" : "Picture";
+    }
+
+    private static String hintText() {
+        int i = Texts.lang();
+        return i == 0 ? "◀ ▶ изменить   •   НАЗАД закрыть"
+                : i == 1 ? "◀ ▶ змінити   •   НАЗАД закрити"
+                : "◀ ▶ change   •   BACK close";
+    }
+
+    private static String openRowText() {
+        int i = Texts.lang();
+        return i == 0 ? "Режим, аспект и звук телевизора  →"
+                : i == 1 ? "Режим, аспект і звук телевізора  →"
+                : "TV mode, aspect and sound  →";
+    }
+
+    private static String dispRowText() {
+        int i = Texts.lang();
+        return i == 0 ? "Экран и разрешение телевизора  →"
+                : i == 1 ? "Екран і роздільність телевізора  →"
+                : "TV screen and resolution  →";
+    }
     private static final String[] COLUMN = {
             "u8Backlight", "u8Brightness", "u8Contrast", "u8Saturation", "u8Sharpness", "u8Hue"};
     /** Дополнительный вызов вендорского API, чтобы телевизор применил значение сразу. */
@@ -45,7 +84,7 @@ public class PicturePanelActivity extends Activity {
             "setPictureModeColor", "setPictureModeSharpness", "setPictureModeTint"};
     private static final String AUTHORITY = "content://mstar.tv.usersetting/picmode_setting";
 
-    private final int[] value = new int[LABELS.length];
+    private final int[] value = new int[COLUMN.length];
     private final List<View> rows = new ArrayList<View>();
     private final List<TextView> valueViews = new ArrayList<TextView>();
     private final List<Bar> bars = new ArrayList<Bar>();
@@ -280,21 +319,22 @@ public class PicturePanelActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText("Изображение");
+        title.setText(titleText());
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(20f);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView hint = new TextView(this);
-        hint.setText("◀ ▶ изменить   •   НАЗАД закрыть");
+        hint.setText(hintText());
         hint.setTextColor(0xFF8FA3B8);
         hint.setTextSize(13f);
         head.addView(hint);
         panel.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        for (int i = 0; i < LABELS.length; i++) {
+        String[] labels = labels();
+        for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -309,7 +349,7 @@ public class PicturePanelActivity extends Activity {
             });
 
             TextView label = new TextView(this);
-            label.setText(LABELS[i]);
+            label.setText(labels[i]);
             label.setTextSize(18f);
             label.setTextColor(0xFFE6EDF5);
             row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -363,7 +403,7 @@ public class PicturePanelActivity extends Activity {
         open.setGravity(Gravity.CENTER_VERTICAL);
         open.setFocusable(true);
         open.setPadding(dp(14), dp(8), dp(14), dp(8));
-        final int openIdx = LABELS.length;
+        final int openIdx = COLUMN.length;
         open.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean has) {
                 v.setBackgroundDrawable(has ? rounded(0xFF2A3947, 10) : null);
@@ -371,7 +411,7 @@ public class PicturePanelActivity extends Activity {
             }
         });
         TextView openText = new TextView(this);
-        openText.setText("Режим, аспект и звук телевизора  →");
+        openText.setText(openRowText());
         openText.setTextSize(17f);
         openText.setTextColor(0xFFBFD4E8);
         open.addView(openText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -398,7 +438,7 @@ public class PicturePanelActivity extends Activity {
         disp.setGravity(Gravity.CENTER_VERTICAL);
         disp.setFocusable(true);
         disp.setPadding(dp(14), dp(8), dp(14), dp(8));
-        final int dispIdx = LABELS.length + 1;
+        final int dispIdx = COLUMN.length + 1;
         disp.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean has) {
                 v.setBackgroundDrawable(has ? rounded(0xFF2A3947, 10) : null);
@@ -406,7 +446,7 @@ public class PicturePanelActivity extends Activity {
             }
         });
         TextView dispText = new TextView(this);
-        dispText.setText("Экран и разрешение телевизора  →");
+        dispText.setText(dispRowText());
         dispText.setTextSize(17f);
         dispText.setTextColor(0xFFBFD4E8);
         disp.addView(dispText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

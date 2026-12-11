@@ -39,13 +39,27 @@ public final class Texts {
                 : new String[]{"Удалить приложение", "Скрыть с главного экрана", "Отмена"};
     }
 
+    /**
+     * Язык интерфейса из настроек телевизора: 0 — русский, 1 — украинский,
+     * 2 — английский. Английский — язык по умолчанию: любой другой язык
+     * системы (немецкий, польский, китайский…) показывается по-английски.
+     */
     public static int lang() {
-        String l = Locale.getDefault().getLanguage();
-        if (l == null) return 0;
-        l = l.toLowerCase();
+        Locale lc = Locale.getDefault();
+        String l = lc == null ? "" : lc.getLanguage();
+        if (l == null) l = "";
+        l = l.toLowerCase(Locale.ROOT);
+        if (l.startsWith("ru")) return 0;
         if (l.startsWith("uk")) return 1;
-        if (l.startsWith("en")) return 2;
-        return 0;
+        return 2;
+    }
+
+    /** Локаль для даты и чисел: та же, что у интерфейса, иначе английская. */
+    public static Locale locale() {
+        int i = lang();
+        if (i == 0) return new Locale("ru", "RU");
+        if (i == 1) return new Locale("uk", "UA");
+        return Locale.ENGLISH;
     }
 
     public static String of(String[] variants) {

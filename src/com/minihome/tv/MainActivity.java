@@ -74,8 +74,8 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private String lastTimeText, lastDateText;
     private int lastNetCode = -1;
 
-    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("d MMMM, EEEE", java.util.Locale.getDefault());
+    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", java.util.Locale.US);
+    private final SimpleDateFormat dateFormat = new SimpleDateFormat("d MMMM, EEEE", Texts.locale());
 
     private static final long CLOCK_PERIOD = 15000L;
     private static final long WEATHER_REFRESH_PERIOD = 10L * 60L * 1000L;
