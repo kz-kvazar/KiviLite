@@ -52,6 +52,9 @@ public final class Precipitation implements WeatherLayer {
 
         /** Прозрачность частицы: в группе капли ещё и по-разному тусклые. */
         abstract int alphaOf(int group, float size);
+
+        /** Оставляет ли следы на «стекле» экрана: у дождя — да, у снега — нет. */
+        abstract boolean leavesTraces();
     }
 
     /** Снег: крупинки падают медленно и кружат, спрайт — шестилучевая звёздочка. */
@@ -97,6 +100,11 @@ public final class Precipitation implements WeatherLayer {
         @Override
         int alphaOf(int group, float size) {
             return styleAlphas[group];                               // вся прозрачность — в группе
+        }
+
+        @Override
+        boolean leavesTraces() {
+            return false;                                            // снежинка стекла не касается
         }
     }
 
@@ -144,6 +152,11 @@ public final class Precipitation implements WeatherLayer {
             int a = Math.round(alphas[group] * size);                // короткие капли тусклее
             return a > 255 ? 255 : a;
         }
+
+        @Override
+        boolean leavesTraces() {
+            return true;                                             // капля долетает до «стекла» экрана
+        }
     }
 
     public static Precipitation snow() {
@@ -166,6 +179,17 @@ public final class Precipitation implements WeatherLayer {
     private int seedW = -1, seedH = -1;
     private float ptime;
 
+    // Следы капель на «стекле» экрана: капля долетела — остался мокрый след,
+    // он медленно сползает вниз и высыхает. Кольцевой буфер без аллокаций в кадре.
+    private static final int TRACES = 20;
+    private static final float TRACE_LIFE = 3.2f;                    // сколько живёт след, с
+    private final float[] tx = new float[TRACES], ty = new float[TRACES];
+    private final float[] tscale = new float[TRACES], tvy = new float[TRACES];
+    private final float[] tlife = new float[TRACES];
+    private int traceHead;
+    private float traceTimer = 0.8f;
+    private Bitmap traceSprite;
+
     private Precipitation(Style s) {
         style = s;
     }
@@ -175,6 +199,8 @@ public final class Precipitation implements WeatherLayer {
         // Частицы рассыпаются заново при первом шаге после смены эффекта.
         seeded = false;
         ptime = 0f;
+        for (int i = 0; i < TRACES; i++) tlife[i] = 0f;              // старые следы высыхают сразу
+        traceTimer = 0.8f;
     }
 
     @Override
@@ -191,6 +217,25 @@ public final class Precipitation implements WeatherLayer {
             }
             if (px[i] < -80f) px[i] = w + 60f;
             else if (px[i] > w + 80f) px[i] = -60f;
+        }
+        if (!style.leavesTraces()) return;
+        traceTimer -= dt;
+        if (traceTimer <= 0f) {                                      // очередная капля коснулась «стекла»
+            traceTimer = 0.3f + rnd.nextFloat() * 0.35f;
+            int i = traceHead;
+            traceHead = (traceHead + 1) % TRACES;                    // буфер полон — выталкиваем самый старый
+            tx[i] = 30f + rnd.nextFloat() * Math.max(1f, w - 60f);
+            ty[i] = h * (0.20f + rnd.nextFloat() * 0.72f);           // шапка и самая кромка без следов
+            tscale[i] = 0.7f + rnd.nextFloat() * 0.7f;
+            tvy[i] = 4f + rnd.nextFloat() * 6f;                      // след медленно сползает
+            tlife[i] = TRACE_LIFE;
+        }
+        for (int i = 0; i < TRACES; i++) {
+            if (tlife[i] > 0f) {
+                tlife[i] -= dt;
+                ty[i] += tvy[i] * dt;
+                if (ty[i] > h + 40f) tlife[i] = 0f;
+            }
         }
     }
 
@@ -221,8 +266,52 @@ public final class Precipitation implements WeatherLayer {
                 canvas.drawBitmap(bm, null, dst, paint);
             }
         }
+        if (style.leavesTraces()) drawTraces(canvas);
         paint.setFilterBitmap(false);
         paint.setAlpha(255);
+    }
+
+    /** Мокрые следы поверх падающих капель: мягкое пятно с бликом, сползает и высыхает. */
+    private void drawTraces(Canvas canvas) {
+        if (traceSprite == null) buildTraceSprite();
+        if (traceSprite == null) return;
+        int bw = traceSprite.getWidth(), bh = traceSprite.getHeight();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setFilterBitmap(true);
+        for (int i = 0; i < TRACES; i++) {
+            float l = tlife[i];
+            if (l <= 0f) continue;
+            float k = l > TRACE_LIFE - 0.5f                          // появление и высыхание — по полсекунды
+                    ? (TRACE_LIFE - l) / 0.5f
+                    : (l < 0.5f ? l / 0.5f : 1f);
+            int a = (int) (150 * k);
+            if (a <= 2) continue;
+            paint.setAlpha(a);
+            int dw = Math.round(bw * tscale[i]), dh = Math.round(bh * tscale[i]);
+            int x = (int) tx[i] - dw / 2, y = (int) ty[i] - dh / 2;
+            dst.set(x, y, x + dw, y + dh);
+            canvas.drawBitmap(traceSprite, null, dst, paint);
+        }
+    }
+
+    /** Спрайт следа: вытянутое мокрое пятно с бликом слева-сверху. Собирается один раз. */
+    private void buildTraceSprite() {
+        try {
+            int w = 26, h = 36;
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            android.graphics.RectF oval = new android.graphics.RectF(2, 3, w - 2, h - 3);
+            p.setShader(new android.graphics.RadialGradient(w * 0.46f, h * 0.42f, w * 0.62f,
+                    0x59A9D8FF, 0x00A9D8FF, Shader.TileMode.CLAMP));
+            c.drawOval(oval, p);   // тело: плотнее к середине, мягкий край
+            p.setShader(null);
+            p.setColor(0x99E8FAFF);                                  // блик — свет на мокром пятне
+            c.drawCircle(w * 0.36f, h * 0.30f, w * 0.13f, p);
+            traceSprite = bmp;
+        } catch (Throwable ignored) {
+            traceSprite = null;
+        }
     }
 
     /** Раскладываем частицы по экрану; при разметке шире прежней — рассыпаем заново. */

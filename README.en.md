@@ -6,7 +6,8 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.7.** The launcher is stable and verified on real hardware. Latest changes: 2.0.7
+**Version 2.0.8.** The launcher is stable and verified on real hardware. Latest changes: 2.0.8
+(drop traces on the "glass": wet marks that slide down and dry out), 2.0.7
 (prettier drops: glow, bright core, haloed head, varied length and opacity), 2.0.6
 (rain streaks flipped to match the fall direction), 2.0.5 (rain redrawn as slanted
 streaks instead of "cubes"; weather layers split along SOLID lines), 2.0.4 (review: icons draw without allocating, a shared icon base, dead strings removed), 2.0.3
@@ -23,7 +24,7 @@ on a `Canvas`.
 | Metric | Value |
 |---|---|
 | APK size | **49,622 B** (minified release), debug build — 57,813 B |
-| dex size | **72,260 B** after R8 (debug build — 98,692 B) |
+| dex size | **73,508 B** after R8 (debug build — 98,692 B) |
 | Source | **2 997** lines of Java, 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
