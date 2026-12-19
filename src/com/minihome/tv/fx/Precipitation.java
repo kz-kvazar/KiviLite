@@ -185,7 +185,7 @@ public final class Precipitation implements WeatherLayer {
     // Кольцевой буфер и массивы пути — без аллокаций в кадре.
     private static final int TRACES = 20;
     private static final float TRACE_LIFE = 4.0f;                    // сколько живёт след, с
-    private static final int TRAIL = 12;                             // точек влажного пути на след
+    private static final int TRAIL = 10;                             // штампов влажного пути на след
     private final float[] tx = new float[TRACES], ty = new float[TRACES];
     private final float[] tscale = new float[TRACES], tvy = new float[TRACES];
     private final float[] tvx = new float[TRACES], tphase = new float[TRACES];
@@ -196,6 +196,7 @@ public final class Precipitation implements WeatherLayer {
     private final float[] tdist = new float[TRACES];                 // путь до следующей точки следа
     private final float[] hitY = new float[COUNT];                   // высота «стекла» для каждой капли
     private int traceHead;
+    private Bitmap traceSprite;                                      // мутное пятно: контур и штампы пути
 
     private Precipitation(Style s) {
         style = s;
@@ -314,40 +315,66 @@ public final class Precipitation implements WeatherLayer {
     }
 
     /**
-     * Следы поверх падающих капель: контур капли (кольцо), блик внутри гаснет за
-     * полсекунды; контур хаотично сползает, оставляя влажный путь позади; в конце
-     * жизни следа всё вместе медленно высыхает.
+     * Следы поверх падающих капель — мутные, почти прозрачные, без ярких колец.
+     * В момент удара пятно расплющивается: становится шире, подрастает и выравнивается
+     * до однородного. Дальше пятно хаотично сползает, штампуя позади себя влажную
+     * полосу чуть у́же самого пятна; в конце жизни всё вместе медленно высыхает.
      */
     private void drawTraces(Canvas canvas) {
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(0xFFD6ECFA);
+        if (traceSprite == null) buildTraceSprite();
+        if (traceSprite == null) return;
+        int bw = traceSprite.getWidth(), bh = traceSprite.getHeight();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setFilterBitmap(true);
         for (int i = 0; i < TRACES; i++) {
             float l = tlife[i];
             if (l <= 0f) continue;
             float age = TRACE_LIFE - l;
-            float k = Math.min(1f, Math.min(age / 0.35f, l / 1.2f)); // проявление и высыхание
+            float k = Math.min(1f, Math.min(age / 0.25f, l / 1.2f)); // проявление и высыхание
             if (k <= 0.02f) continue;
             float sc = tscale[i];
-            if (tn[i] >= 2) {                                        // влажный путь позади контура
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1f, 2.0f * sc));
+            if (tn[i] >= 2) {                                        // влажная полоса из штампов пятна
                 int base = i * TRAIL;
-                for (int j = 0; j < tn[i] - 1; j++) {
-                    paint.setAlpha((int) (150 * k * (1f - 0.35f * j / (tn[i] - 1))));
-                    canvas.drawLine(trailX[base + j], trailY[base + j],
-                            trailX[base + j + 1], trailY[base + j + 1], paint);
+                int tw = (int) (bw * 0.62f * sc), th = (int) (bh * 0.5f * sc);
+                for (int j = 0; j < tn[i]; j++) {
+                    paint.setAlpha((int) (95 * k * (0.75f + 0.25f * j / (tn[i] - 1))));
+                    int x = (int) trailX[base + j] - tw / 2, y = (int) trailY[base + j] - th / 2;
+                    dst.set(x, y, x + tw, y + th);
+                    canvas.drawBitmap(traceSprite, null, dst, paint);
                 }
             }
-            paint.setStyle(Paint.Style.STROKE);                      // контур капли — кольцо
-            paint.setStrokeWidth(Math.max(1f, 1.8f * sc));
-            paint.setAlpha((int) (205 * k));
-            canvas.drawCircle(tx[i], ty[i], 3.2f * sc, paint);
-            float hb = 1f - age / 0.6f;                              // блик: яркое пятнышко быстро исчезает
-            if (hb > 0f) {
-                paint.setStyle(Paint.Style.FILL);
-                paint.setAlpha((int) (190 * k * hb));
-                canvas.drawCircle(tx[i] - 0.8f * sc, ty[i] - 0.8f * sc, 1.2f * sc, paint);
-            }
+            // пятно следа: при ударе расплющивается (шире, ниже) и подрастает до однородного
+            float grow = 0.6f + 0.4f * Math.min(1f, age / 0.25f);
+            float sx = 1.35f - 0.35f * Math.min(1f, age / 0.45f);    // расплющивание по горизонтали
+            float sy = 0.85f + 0.15f * Math.min(1f, age / 0.45f);
+            int dw = (int) (bw * sc * grow * sx), dh = (int) (bh * sc * grow * sy);
+            paint.setAlpha((int) (125 * k));
+            int x = (int) tx[i] - dw / 2, y = (int) ty[i] - dh / 2;
+            dst.set(x, y, x + dw, y + dh);
+            canvas.drawBitmap(traceSprite, null, dst, paint);
+        }
+    }
+
+    /**
+     * Спрайт следа: мутное однородное пятно с мягким краем — плотная середина,
+     * никакой яркой сердцевины. Собирается один раз.
+     */
+    private void buildTraceSprite() {
+        try {
+            int w = 26, h = 34;
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            c.save();
+            c.scale(1f, h / (float) w);                              // круг растягивается в овал
+            p.setShader(new android.graphics.RadialGradient(w / 2f, w / 2f, w * 0.95f,
+                    new int[]{0x59A8CCFF, 0x59A8CCFF, 0x00A8CCFF},   // однородная середина, мягкий край
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(w / 2f, w / 2f, w * 0.95f, p);
+            c.restore();
+            traceSprite = bmp;
+        } catch (Throwable ignored) {
+            traceSprite = null;
         }
     }
 
