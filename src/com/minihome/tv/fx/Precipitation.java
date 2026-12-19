@@ -1,0 +1,285 @@
+package com.minihome.tv.fx;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Shader;
+
+import java.util.Random;
+
+/**
+ * Слой осадков: снежинки или дождь. Здесь только движение частиц и их копирование
+ * на экран — внешний вид и темп задаёт {@link Style}. Новый вид осадков — это новый
+ * Style, существующий код не меняется (принцип O); фон знает осадки только через
+ * контракт {@link WeatherLayer} (принцип D).
+ *
+ * Спрайты собираются один раз, частицы рисуются тремя группами прозрачности
+ * (дальний план тусклее и мельче) — три смены состояния краски на кадр, не сто.
+ */
+public final class Precipitation implements WeatherLayer {
+
+    private static final int COUNT = 100;
+    private static final int GROUPS = 3;
+    /** Наклон дождя: на каждый пиксель вниз штрих уходит влево на SLANT.
+     *  Один и тот же коэффициент у движения и у картинки — штрих не «плывёт» мимо траектории. */
+    private static final float SLANT = 0.22f;
+
+    /** Внешний вид и темп одного вида осадков. */
+    private abstract static class Style {
+        /** Прозрачность по группам: 0 — ближайший слой, 2 — дальний. */
+        final int[] alphas;
+
+        Style(int[] alphas) {
+            this.alphas = alphas;
+        }
+
+        /** Спрайт группы: собирается один раз при первом кадре. */
+        abstract Bitmap sprite(int group);
+
+        /** Разброс частиц по размеру, скорости и боковому дрейфу. */
+        abstract void scatter(Random rnd, float[] size, float[] speed, float[] drift, float[] freq);
+
+        /** Боковое смещение частицы i за шаг dt: кружение снега или наклон дождя. */
+        abstract float lateral(int i, float ptime, float dt, float speed, float drift, float freq);
+
+        /** Размер спрайта на экране; 0 — рисуем в натуральную величину спрайта. */
+        abstract int drawSize(int group, float size);
+    }
+
+    /** Снег: крупинки падают медленно и кружат, спрайт — шестилучевая звёздочка. */
+    private static final class Snow extends Style {
+        Snow() {
+            super(new int[]{252, 214, 168});
+        }
+
+        @Override
+        Bitmap sprite(int group) {
+            if (group == 2) return makeFlake(12, 1);
+            return makeFlake(18, group == 0 ? 1 : 0);
+        }
+
+        @Override
+        void scatter(Random rnd, float[] size, float[] speed, float[] drift, float[] freq) {
+            for (int i = 0; i < COUNT; i++) {
+                size[i] = 15f + rnd.nextFloat() * 12f;               // снежинка: от 15 до 27 точек
+                speed[i] = 34f + rnd.nextFloat() * 46f;              // падает медленно
+                drift[i] = 10f + rnd.nextFloat() * 18f;              // и кружит
+                freq[i] = 0.5f + rnd.nextFloat() * 0.9f;
+            }
+        }
+
+        @Override
+        float lateral(int i, float ptime, float dt, float speed, float drift, float freq) {
+            return (float) Math.sin(ptime * freq + i * 0.7f) * drift * dt;
+        }
+
+        @Override
+        int drawSize(int group, float size) {
+            return Math.round(size * (group == 2 ? 0.66f : 1f));     // дальний план мельче
+        }
+    }
+
+    /** Дождь: наклонные штрихи с прозрачным верхом и капелькой-головкой, летят быстро. */
+    private static final class Rain extends Style {
+        private static final int[] LEN = {26, 42, 58};               // длина штриха по группам
+        private static final int[] THICK = {2, 3, 4};                // толщина по группам
+
+        Rain() {
+            super(new int[]{205, 160, 118});
+        }
+
+        @Override
+        Bitmap sprite(int group) {
+            return makeStreak(LEN[group], THICK[group]);
+        }
+
+        @Override
+        void scatter(Random rnd, float[] size, float[] speed, float[] drift, float[] freq) {
+            for (int i = 0; i < COUNT; i++) {
+                size[i] = 0f;                                        // длина уже в спрайте
+                speed[i] = 380f + rnd.nextFloat() * 240f;            // летит быстро
+                drift[i] = 0f;
+                freq[i] = 0f;
+            }
+        }
+
+        @Override
+        float lateral(int i, float ptime, float dt, float speed, float drift, float freq) {
+            return -speed * SLANT * dt;                              // дождь идёт под наклоном
+        }
+
+        @Override
+        int drawSize(int group, float size) {
+            return 0;                                                // штрих — в натуральную величину
+        }
+    }
+
+    public static Precipitation snow() {
+        return new Precipitation(new Snow());
+    }
+
+    public static Precipitation rain() {
+        return new Precipitation(new Rain());
+    }
+
+    private final Style style;
+    private final Paint paint = new Paint();
+    private final Rect dst = new Rect();
+    private final Random rnd = new Random();
+    private final Bitmap[] sprites = new Bitmap[GROUPS];
+    private final float[] px = new float[COUNT], py = new float[COUNT];
+    private final float[] speed = new float[COUNT], size = new float[COUNT];
+    private final float[] drift = new float[COUNT], freq = new float[COUNT];
+    private boolean seeded;
+    private int seedW = -1, seedH = -1;
+    private float ptime;
+
+    private Precipitation(Style s) {
+        style = s;
+    }
+
+    @Override
+    public void reset() {
+        // Частицы рассыпаются заново при первом шаге после смены эффекта.
+        seeded = false;
+        ptime = 0f;
+    }
+
+    @Override
+    public void step(float dt) {
+        if (!seeded) return;
+        ptime += dt;
+        int w = seedW, h = seedH;
+        for (int i = 0; i < COUNT; i++) {
+            py[i] += speed[i] * dt;
+            px[i] += style.lateral(i, ptime, dt, speed[i], drift[i], freq[i]);
+            if (py[i] - size[i] > h) {                               // ушла за низ — входит сверху заново
+                py[i] = -size[i] - rnd.nextFloat() * h * 0.3f;
+                px[i] = rnd.nextFloat() * w;
+            }
+            if (px[i] < -80f) px[i] = w + 60f;
+            else if (px[i] > w + 80f) px[i] = -60f;
+        }
+    }
+
+    @Override
+    public void draw(Canvas canvas, Rect b) {
+        if (!seeded || seedW != b.width() || seedH != b.height()) seed(b);
+        if (!seeded) return;                          // разметка ещё не прошла
+        if (sprites[0] == null) buildSprites();
+        if (sprites[0] == null) return;               // не удалось собрать спрайты
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setFilterBitmap(true);                  // спрайт рисуется своего размера — сглаживание по краям
+        for (int g = 0; g < GROUPS; g++) {
+            paint.setAlpha(style.alphas[g]);
+            Bitmap bm = sprites[g];
+            for (int i = g; i < COUNT; i += GROUPS) {
+                int s = style.drawSize(g, size[i]);
+                int dw, dh;
+                if (s > 0) {
+                    dw = dh = s;
+                } else {
+                    dw = bm.getWidth();               // штрих дождя — без искажений
+                    dh = bm.getHeight();
+                }
+                int x = (int) px[i], y = (int) py[i];
+                dst.set(x, y, x + dw, y + dh);
+                canvas.drawBitmap(bm, null, dst, paint);
+            }
+        }
+        paint.setFilterBitmap(false);
+        paint.setAlpha(255);
+    }
+
+    /** Раскладываем частицы по экрану; при разметке шире прежней — рассыпаем заново. */
+    private void seed(Rect b) {
+        int w = b.width(), h = b.height();
+        if (w <= 1 || h <= 1) return;                 // разметка ещё не прошла
+        seedW = w;
+        seedH = h;
+        seeded = true;
+        ptime = 0f;
+        buildSprites();
+        style.scatter(rnd, size, speed, drift, freq);
+        for (int i = 0; i < COUNT; i++) {
+            px[i] = rnd.nextFloat() * w;
+            py[i] = -rnd.nextFloat() * h * 1.25f;     // часть уже в пути, часть входит сверху
+        }
+    }
+
+    /** Спрайты групп собираем один раз — при первом кадре с разметкой. */
+    private void buildSprites() {
+        try {
+            for (int g = 0; g < GROUPS; g++) {
+                sprites[g] = style.sprite(g);
+            }
+        } catch (Throwable ignored) {
+            sprites[0] = null;
+        }
+    }
+
+    /**
+     * Снежинка: мягкое ядро и шесть лучей. variant 0 — простая, 1 — с отростками.
+     * Сглаживание считается один раз при сборке картинки, в кадре остаётся только копирование.
+     */
+    private static Bitmap makeFlake(int size, int variant) {
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = size / 2f, cy = size / 2f;
+        float r = size / 2f - 1f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x33DCEBFF);
+        p.setMaskFilter(new android.graphics.BlurMaskFilter(size * 0.18f,
+                android.graphics.BlurMaskFilter.Blur.NORMAL));
+        c.drawCircle(cx, cy, r * 0.42f, p);                   // мягкое свечение в середине
+        p.setMaskFilter(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, size / 11f));
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(0xE6F2FAFF);                               // чуть мягче чистого белого
+        for (int k = 0; k < 6; k++) {
+            double a = Math.PI * k / 3.0;
+            float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+            c.drawLine(cx, cy, cx + dx * r, cy + dy * r, p);
+            if (variant == 1) {
+                float bx = cx + dx * r * 0.55f, by = cy + dy * r * 0.55f;
+                for (int sd = -1; sd <= 1; sd += 2) {
+                    double aa = a + sd * 1.05;
+                    c.drawLine(bx, by, bx + (float) Math.cos(aa) * r * 0.34f,
+                            by + (float) Math.sin(aa) * r * 0.34f, p);
+                }
+            }
+        }
+        return bmp;
+    }
+
+    /**
+     * Дождевой штрих: диагональная линия под углом SLANT с градиентом — кверху
+     * растворяется, книзу горит; на нижнем конце капелька-головка. Ни овалов
+     * со скруглением, ни квадратов — в кадре читается как струя, а не как куб.
+     */
+    private static Bitmap makeStreak(int len, int thick) {
+        int dx = Math.max(1, Math.round(len * SLANT));
+        int w = dx + thick + 2, h = len + 2;
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float x0 = thick * 0.5f + 1f, y0 = 1f;
+        float x1 = x0 + dx, y1 = 1f + len;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(thick);
+        p.setShader(new LinearGradient(x0, y0, x1, y1,
+                0x00E9F6FF, 0xE6EFFBFF, Shader.TileMode.CLAMP));      // хвост растворяется кверху
+        c.drawLine(x0, y0, x1, y1, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xB4F4FBFF);                               // капелька-головка на нижнем конце
+        c.drawCircle(x1, y1 - thick * 0.2f, thick * 0.9f, p);
+        return bmp;
+    }
+}

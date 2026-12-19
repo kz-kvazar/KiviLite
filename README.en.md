@@ -6,8 +6,9 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.4.** The launcher is stable and verified on real hardware. Latest changes: 2.0.4
-(review: icons draw without allocating, a shared icon base, dead strings removed), 2.0.3
+**Version 2.0.5.** The launcher is stable and verified on real hardware. Latest changes: 2.0.5
+(rain redrawn as slanted streaks instead of "cubes"; weather layers split
+along SOLID lines), 2.0.4 (review: icons draw without allocating, a shared icon base, dead strings removed), 2.0.3
 (interface language follows the system: Russian, Ukrainian, English otherwise), 2.0.2
 (a `Deps` composition root, menu and header moved out of the screen), 2.0.1 (code review and
 optimisation), 2.0 (SOLID split, `MainActivity` 2,549 → 559 lines), 1.7 (the "Update" key),
@@ -21,7 +22,7 @@ on a `Canvas`.
 | Metric | Value |
 |---|---|
 | APK size | **49,622 B** (minified release), debug build — 57,813 B |
-| dex size | **70,804 B** after R8 (debug build — 98,692 B) |
+| dex size | **71,848 B** after R8 (debug build — 98,692 B) |
 | Source | **2 997** lines of Java, 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
@@ -204,7 +205,8 @@ src/com/minihome/tv/data/               AppCatalog / HiddenApps — interfaces; 
 src/com/minihome/tv/net/                Http (single transport), NetStatus — interface, AndroidNetStatus — implementation
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
-src/com/minihome/tv/fx/                  WeatherBackground — background, glow and precipitation particles
+src/com/minihome/tv/fx/                  WeatherLayer — weather-layer contract; SunLayer — sun;
+                                          Precipitation — snow and rain; WeatherBackground — aurora background
 src/com/minihome/tv/ui/                  HomeScreen (layout), HeaderBar (header), HomeGrid (grid),
                                         AppGridAdapter (cards), AppMenu (menus), IconView (shared icon base),
                                         CoinIcon, TileIcon, WeatherIcon, NetIcon, FocusFx (focus highlight)
