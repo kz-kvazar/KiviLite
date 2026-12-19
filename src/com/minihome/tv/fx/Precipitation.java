@@ -179,16 +179,23 @@ public final class Precipitation implements WeatherLayer {
     private int seedW = -1, seedH = -1;
     private float ptime;
 
-    // Следы капель на «стекле» экрана: капля долетела — остался мокрый след,
-    // он медленно сползает вниз и высыхает. Кольцевой буфер без аллокаций в кадре.
+    // Следы капель на «стекле» экрана: капля долетает до своей высоты и исчезает,
+    // а в точке её падения остаётся контур капли с бликом. Контур хаотично сползает
+    // вниз, оставляя влажный путь, затем всё вместе медленно высыхает.
+    // Кольцевой буфер и массивы пути — без аллокаций в кадре.
     private static final int TRACES = 20;
-    private static final float TRACE_LIFE = 3.2f;                    // сколько живёт след, с
+    private static final float TRACE_LIFE = 4.0f;                    // сколько живёт след, с
+    private static final int TRAIL = 12;                             // точек влажного пути на след
     private final float[] tx = new float[TRACES], ty = new float[TRACES];
     private final float[] tscale = new float[TRACES], tvy = new float[TRACES];
+    private final float[] tvx = new float[TRACES], tphase = new float[TRACES];
     private final float[] tlife = new float[TRACES];
+    private final float[] trailX = new float[TRACES * TRAIL];
+    private final float[] trailY = new float[TRACES * TRAIL];
+    private final int[] tn = new int[TRACES];                        // записано точек пути
+    private final float[] tdist = new float[TRACES];                 // путь до следующей точки следа
+    private final float[] hitY = new float[COUNT];                   // высота «стекла» для каждой капли
     private int traceHead;
-    private float traceTimer = 0.8f;
-    private Bitmap traceSprite;
 
     private Precipitation(Style s) {
         style = s;
@@ -200,7 +207,6 @@ public final class Precipitation implements WeatherLayer {
         seeded = false;
         ptime = 0f;
         for (int i = 0; i < TRACES; i++) tlife[i] = 0f;              // старые следы высыхают сразу
-        traceTimer = 0.8f;
     }
 
     @Override
@@ -208,35 +214,71 @@ public final class Precipitation implements WeatherLayer {
         if (!seeded) return;
         ptime += dt;
         int w = seedW, h = seedH;
+        boolean traces = style.leavesTraces();
         for (int i = 0; i < COUNT; i++) {
             py[i] += speed[i] * dt;
             px[i] += style.lateral(i, ptime, dt, speed[i], drift[i], freq[i]);
+            if (traces && py[i] >= hitY[i]) {                        // капля долетела до «стекла»
+                if (rnd.nextFloat() < 0.05f)                         // след остаётся не от каждой капли
+                    spawnTrace(px[i], hitY[i], 0.8f + rnd.nextFloat() * 0.8f);
+                py[i] = -size[i] - rnd.nextFloat() * h * 0.1f;       // капля исчезла — новая летит сверху
+                px[i] = rnd.nextFloat() * w;
+                hitY[i] = h * (0.18f + rnd.nextFloat() * 0.72f);
+                continue;
+            }
             if (py[i] - size[i] > h) {                               // ушла за низ — входит сверху заново
                 py[i] = -size[i] - rnd.nextFloat() * h * 0.3f;
                 px[i] = rnd.nextFloat() * w;
+                hitY[i] = h * (0.18f + rnd.nextFloat() * 0.72f);
             }
             if (px[i] < -80f) px[i] = w + 60f;
             else if (px[i] > w + 80f) px[i] = -60f;
         }
-        if (!style.leavesTraces()) return;
-        traceTimer -= dt;
-        if (traceTimer <= 0f) {                                      // очередная капля коснулась «стекла»
-            traceTimer = 0.3f + rnd.nextFloat() * 0.35f;
-            int i = traceHead;
-            traceHead = (traceHead + 1) % TRACES;                    // буфер полон — выталкиваем самый старый
-            tx[i] = 30f + rnd.nextFloat() * Math.max(1f, w - 60f);
-            ty[i] = h * (0.20f + rnd.nextFloat() * 0.72f);           // шапка и самая кромка без следов
-            tscale[i] = 0.7f + rnd.nextFloat() * 0.7f;
-            tvy[i] = 4f + rnd.nextFloat() * 6f;                      // след медленно сползает
-            tlife[i] = TRACE_LIFE;
-        }
+        if (traces) stepTraces(dt, h);
+    }
+
+    /** Скольжение контуров по «стеклу»: хаотичный дрейф в стороны плюс сползание вниз. */
+    private void stepTraces(float dt, int h) {
+        float bottom = h * 0.97f;
         for (int i = 0; i < TRACES; i++) {
-            if (tlife[i] > 0f) {
-                tlife[i] -= dt;
-                ty[i] += tvy[i] * dt;
-                if (ty[i] > h + 40f) tlife[i] = 0f;
+            if (tlife[i] <= 0f) continue;
+            tlife[i] -= dt;
+            if (tlife[i] <= 1.0f) continue;                          // фаза высыхания — след на месте
+            if (ty[i] >= bottom) continue;                           // до нижней кромки не доезжает
+            tvx[i] += (rnd.nextFloat() - 0.5f) * 140f * dt;          // хаотичный дрейф по горизонтали
+            tvx[i] *= 1f - 1.4f * dt;
+            if (tvx[i] > 18f) tvx[i] = 18f;
+            else if (tvx[i] < -18f) tvx[i] = -18f;
+            float vy = tvy[i] * (0.8f + 0.4f * (float) Math.sin(ptime * 2f + tphase[i]));
+            float nx = tx[i] + tvx[i] * dt, ny = ty[i] + vy * dt;
+            float ddx = nx - tx[i], ddy = ny - ty[i];
+            tdist[i] += (float) Math.sqrt(ddx * ddx + ddy * ddy);
+            tx[i] = nx;
+            ty[i] = ny;
+            if (tdist[i] >= 8f && tn[i] < TRAIL) {                   // очередная точка влажного пути
+                tdist[i] = 0f;
+                trailX[i * TRAIL + tn[i]] = nx;
+                trailY[i * TRAIL + tn[i]] = ny;
+                tn[i]++;
             }
         }
+    }
+
+    /** Контур капли на «стекле» в точке её падения; буфер полон — выталкивает самый старый. */
+    private void spawnTrace(float x, float y, float scale) {
+        int i = traceHead;
+        traceHead = (traceHead + 1) % TRACES;
+        tx[i] = x;
+        ty[i] = y;
+        tscale[i] = scale;
+        tvx[i] = (rnd.nextFloat() - 0.5f) * 10f;
+        tvy[i] = 10f + rnd.nextFloat() * 12f;
+        tphase[i] = rnd.nextFloat() * 6.28f;
+        tlife[i] = TRACE_LIFE;
+        tn[i] = 1;
+        tdist[i] = 0f;
+        trailX[i * TRAIL] = x;
+        trailY[i * TRAIL] = y;
     }
 
     @Override
@@ -271,46 +313,41 @@ public final class Precipitation implements WeatherLayer {
         paint.setAlpha(255);
     }
 
-    /** Мокрые следы поверх падающих капель: мягкое пятно с бликом, сползает и высыхает. */
+    /**
+     * Следы поверх падающих капель: контур капли (кольцо), блик внутри гаснет за
+     * полсекунды; контур хаотично сползает, оставляя влажный путь позади; в конце
+     * жизни следа всё вместе медленно высыхает.
+     */
     private void drawTraces(Canvas canvas) {
-        if (traceSprite == null) buildTraceSprite();
-        if (traceSprite == null) return;
-        int bw = traceSprite.getWidth(), bh = traceSprite.getHeight();
-        paint.setStyle(Paint.Style.FILL);
-        paint.setFilterBitmap(true);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(0xFFD6ECFA);
         for (int i = 0; i < TRACES; i++) {
             float l = tlife[i];
             if (l <= 0f) continue;
-            float k = l > TRACE_LIFE - 0.5f                          // появление и высыхание — по полсекунды
-                    ? (TRACE_LIFE - l) / 0.5f
-                    : (l < 0.5f ? l / 0.5f : 1f);
-            int a = (int) (150 * k);
-            if (a <= 2) continue;
-            paint.setAlpha(a);
-            int dw = Math.round(bw * tscale[i]), dh = Math.round(bh * tscale[i]);
-            int x = (int) tx[i] - dw / 2, y = (int) ty[i] - dh / 2;
-            dst.set(x, y, x + dw, y + dh);
-            canvas.drawBitmap(traceSprite, null, dst, paint);
-        }
-    }
-
-    /** Спрайт следа: вытянутое мокрое пятно с бликом слева-сверху. Собирается один раз. */
-    private void buildTraceSprite() {
-        try {
-            int w = 26, h = 36;
-            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(bmp);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            android.graphics.RectF oval = new android.graphics.RectF(2, 3, w - 2, h - 3);
-            p.setShader(new android.graphics.RadialGradient(w * 0.46f, h * 0.42f, w * 0.62f,
-                    0x59A9D8FF, 0x00A9D8FF, Shader.TileMode.CLAMP));
-            c.drawOval(oval, p);   // тело: плотнее к середине, мягкий край
-            p.setShader(null);
-            p.setColor(0x99E8FAFF);                                  // блик — свет на мокром пятне
-            c.drawCircle(w * 0.36f, h * 0.30f, w * 0.13f, p);
-            traceSprite = bmp;
-        } catch (Throwable ignored) {
-            traceSprite = null;
+            float age = TRACE_LIFE - l;
+            float k = Math.min(1f, Math.min(age / 0.35f, l / 1.2f)); // проявление и высыхание
+            if (k <= 0.02f) continue;
+            float sc = tscale[i];
+            if (tn[i] >= 2) {                                        // влажный путь позади контура
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1f, 2.0f * sc));
+                int base = i * TRAIL;
+                for (int j = 0; j < tn[i] - 1; j++) {
+                    paint.setAlpha((int) (150 * k * (1f - 0.35f * j / (tn[i] - 1))));
+                    canvas.drawLine(trailX[base + j], trailY[base + j],
+                            trailX[base + j + 1], trailY[base + j + 1], paint);
+                }
+            }
+            paint.setStyle(Paint.Style.STROKE);                      // контур капли — кольцо
+            paint.setStrokeWidth(Math.max(1f, 1.8f * sc));
+            paint.setAlpha((int) (205 * k));
+            canvas.drawCircle(tx[i], ty[i], 3.2f * sc, paint);
+            float hb = 1f - age / 0.6f;                              // блик: яркое пятнышко быстро исчезает
+            if (hb > 0f) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setAlpha((int) (190 * k * hb));
+                canvas.drawCircle(tx[i] - 0.8f * sc, ty[i] - 0.8f * sc, 1.2f * sc, paint);
+            }
         }
     }
 
@@ -327,6 +364,7 @@ public final class Precipitation implements WeatherLayer {
         for (int i = 0; i < COUNT; i++) {
             px[i] = rnd.nextFloat() * w;
             py[i] = -rnd.nextFloat() * h * 1.25f;     // часть уже в пути, часть входит сверху
+            hitY[i] = h * (0.18f + rnd.nextFloat() * 0.72f);
         }
     }
 
