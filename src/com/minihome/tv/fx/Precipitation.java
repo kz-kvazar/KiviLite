@@ -220,12 +220,14 @@ public final class Precipitation implements WeatherLayer {
             py[i] += speed[i] * dt;
             px[i] += style.lateral(i, ptime, dt, speed[i], drift[i], freq[i]);
             if (traces && py[i] >= hitY[i]) {                        // капля долетела до «стекла»
-                if (rnd.nextFloat() < 0.05f)                         // след остаётся не от каждой капли
+                if (rnd.nextFloat() < 0.07f) {                       // след остаётся не от каждой капли
                     spawnTrace(px[i], hitY[i], 0.8f + rnd.nextFloat() * 0.8f);
-                py[i] = -size[i] - rnd.nextFloat() * h * 0.1f;       // капля исчезла — новая летит сверху
-                px[i] = rnd.nextFloat() * w;
-                hitY[i] = h * (0.18f + rnd.nextFloat() * 0.72f);
-                continue;
+                    py[i] = -size[i] - rnd.nextFloat() * h * 0.1f;   // капля исчезла — новая летит сверху
+                    px[i] = rnd.nextFloat() * w;
+                    hitY[i] = h * (0.18f + rnd.nextFloat() * 0.72f);
+                    continue;
+                }
+                hitY[i] = h + 200f;                                  // стекла не коснулась — летит до низа
             }
             if (py[i] - size[i] > h) {                               // ушла за низ — входит сверху заново
                 py[i] = -size[i] - rnd.nextFloat() * h * 0.3f;
@@ -365,12 +367,13 @@ public final class Precipitation implements WeatherLayer {
             Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(bmp);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            float r = w * 0.44f;                                     // овал целиком внутри битмапа
             c.save();
             c.scale(1f, h / (float) w);                              // круг растягивается в овал
-            p.setShader(new android.graphics.RadialGradient(w / 2f, w / 2f, w * 0.95f,
+            p.setShader(new android.graphics.RadialGradient(w / 2f, w / 2f, r,
                     new int[]{0x59A8CCFF, 0x59A8CCFF, 0x00A8CCFF},   // однородная середина, мягкий край
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            c.drawCircle(w / 2f, w / 2f, w * 0.95f, p);
+            c.drawCircle(w / 2f, w / 2f, r, p);
             c.restore();
             traceSprite = bmp;
         } catch (Throwable ignored) {
