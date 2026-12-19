@@ -46,12 +46,21 @@ public final class Precipitation implements WeatherLayer {
 
         /** Размер спрайта на экране; 0 — рисуем в натуральную величину спрайта. */
         abstract int drawSize(int group, float size);
+
+        /** Множитель к натуральному размеру спрайта: разброс капель по длине. */
+        abstract float spriteScale(float size);
+
+        /** Прозрачность частицы: в группе капли ещё и по-разному тусклые. */
+        abstract int alphaOf(int group, float size);
     }
 
     /** Снег: крупинки падают медленно и кружат, спрайт — шестилучевая звёздочка. */
     private static final class Snow extends Style {
+        private final int[] styleAlphas;
+
         Snow() {
             super(new int[]{252, 214, 168});
+            styleAlphas = alphas;
         }
 
         @Override
@@ -79,11 +88,21 @@ public final class Precipitation implements WeatherLayer {
         int drawSize(int group, float size) {
             return Math.round(size * (group == 2 ? 0.66f : 1f));     // дальний план мельче
         }
+
+        @Override
+        float spriteScale(float size) {
+            return 1f;                                               // размер уже в drawSize
+        }
+
+        @Override
+        int alphaOf(int group, float size) {
+            return styleAlphas[group];                               // вся прозрачность — в группе
+        }
     }
 
     /** Дождь: наклонные штрихи с прозрачным верхом и капелькой-головкой, летят быстро. */
     private static final class Rain extends Style {
-        private static final int[] LEN = {26, 42, 58};               // длина штриха по группам
+        private static final int[] LEN = {30, 46, 62};               // длина штриха по группам
         private static final int[] THICK = {2, 3, 4};                // толщина по группам
 
         Rain() {
@@ -98,7 +117,7 @@ public final class Precipitation implements WeatherLayer {
         @Override
         void scatter(Random rnd, float[] size, float[] speed, float[] drift, float[] freq) {
             for (int i = 0; i < COUNT; i++) {
-                size[i] = 0f;                                        // длина уже в спрайте
+                size[i] = 0.82f + rnd.nextFloat() * 0.36f;           // разброс капель по длине
                 speed[i] = 380f + rnd.nextFloat() * 240f;            // летит быстро
                 drift[i] = 0f;
                 freq[i] = 0f;
@@ -113,6 +132,17 @@ public final class Precipitation implements WeatherLayer {
         @Override
         int drawSize(int group, float size) {
             return 0;                                                // штрих — в натуральную величину
+        }
+
+        @Override
+        float spriteScale(float size) {
+            return size;                                             // 0,82–1,18 от длины спрайта
+        }
+
+        @Override
+        int alphaOf(int group, float size) {
+            int a = Math.round(alphas[group] * size);                // короткие капли тусклее
+            return a > 255 ? 255 : a;
         }
     }
 
@@ -174,17 +204,18 @@ public final class Precipitation implements WeatherLayer {
         paint.setColor(0xFFFFFFFF);
         paint.setFilterBitmap(true);                  // спрайт рисуется своего размера — сглаживание по краям
         for (int g = 0; g < GROUPS; g++) {
-            paint.setAlpha(style.alphas[g]);
             Bitmap bm = sprites[g];
             for (int i = g; i < COUNT; i += GROUPS) {
                 int s = style.drawSize(g, size[i]);
+                float sc = style.spriteScale(size[i]);
                 int dw, dh;
                 if (s > 0) {
                     dw = dh = s;
                 } else {
-                    dw = bm.getWidth();               // штрих дождя — без искажений
-                    dh = bm.getHeight();
+                    dw = Math.round(bm.getWidth() * sc);   // штрих — пропорционально, без искажений
+                    dh = Math.round(bm.getHeight() * sc);
                 }
+                paint.setAlpha(style.alphaOf(g, size[i]));
                 int x = (int) px[i], y = (int) py[i];
                 dst.set(x, y, x + dw, y + dh);
                 canvas.drawBitmap(bm, null, dst, paint);
@@ -258,31 +289,43 @@ public final class Precipitation implements WeatherLayer {
     }
 
     /**
-     * Дождевой штрих: диагональная линия под углом SLANT с градиентом — кверху
-     * растворяется, книзу горит; на нижнем конце капелька-головка. Линия идёт
-     * из правого верхнего угла в левый нижний — капля летит вниз и влево
+     * Дождевой штрих: диагональная линия под углом SLANT, летит вниз и влево
      * ({@code lateral} в Rain смещает частицу на -SLANT за каждый пиксель вниз),
-     * поэтому штрих лежит точно на траектории и не «плывёт» мимо падения.
+     * поэтому штрих лежит на траектории и не «плывёт» мимо падения.
+     *
+     * Красота собирается тремя проходами при сборке спрайта (в кадре — одно
+     * копирование): мягкое сияние вокруг струи, тонкое яркое ядро и головка
+     * с ореолом — по бокам струя голубеет и тает, к низу горит белым.
      */
     private static Bitmap makeStreak(int len, int thick) {
         int dx = Math.max(1, Math.round(len * SLANT));
-        int w = dx + thick + 2, h = len + 2;
+        int pad = Math.round(thick * 2.4f) + 2;               // запас под сияние и головку
+        int w = dx + thick + pad * 2, h = len + pad * 2;
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float xr = w - thick * 0.5f - 1f;             // верхний конец у правого края
-        float x0 = xr, y0 = 1f;
-        float x1 = xr - dx, y1 = 1f + len;            // нижний конец левее верхнего
+        float xr = w - pad - thick * 0.5f;            // верхний конец у правого края
+        float x0 = xr, y0 = pad;
+        float x1 = xr - dx, y1 = pad + len;           // нижний конец левее верхнего
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeWidth(thick);
+        // 1) мягкое сияние: широкая полупрозрачная струя, книзу чуть ярче
         p.setShader(new LinearGradient(x0, y0, x1, y1,
-                0x00E9F6FF, 0xE6EFFBFF, Shader.TileMode.CLAMP));      // хвост растворяется кверху
+                0x009FD4FF, 0x4D9FD4FF, Shader.TileMode.CLAMP));
+        p.setStrokeWidth(thick * 2.2f);
         c.drawLine(x0, y0, x1, y1, p);
+        // 2) ядро: кверху растворяется в ноль, книзу горит почти белым
+        p.setShader(new LinearGradient(x0, y0, x1, y1,
+                0x00EAF7FF, 0xF2F8FFFF, Shader.TileMode.CLAMP));
+        p.setStrokeWidth(thick);
+        c.drawLine(x0, y0, x1, y1, p);
+        // 3) головка: голубой ореол и яркое ядро на нижнем конце
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xB4F4FBFF);                               // капелька-головка на нижнем конце
-        c.drawCircle(x1, y1 - thick * 0.2f, thick * 0.9f, p);
+        p.setColor(0x599FD4FF);
+        c.drawCircle(x1, y1 - thick * 0.2f, thick * 1.9f, p);
+        p.setColor(0xF7FCFFFF);
+        c.drawCircle(x1, y1 - thick * 0.2f, thick * 0.95f, p);
         return bmp;
     }
 }
