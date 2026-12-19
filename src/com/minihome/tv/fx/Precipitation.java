@@ -259,8 +259,10 @@ public final class Precipitation implements WeatherLayer {
 
     /**
      * Дождевой штрих: диагональная линия под углом SLANT с градиентом — кверху
-     * растворяется, книзу горит; на нижнем конце капелька-головка. Ни овалов
-     * со скруглением, ни квадратов — в кадре читается как струя, а не как куб.
+     * растворяется, книзу горит; на нижнем конце капелька-головка. Линия идёт
+     * из правого верхнего угла в левый нижний — капля летит вниз и влево
+     * ({@code lateral} в Rain смещает частицу на -SLANT за каждый пиксель вниз),
+     * поэтому штрих лежит точно на траектории и не «плывёт» мимо падения.
      */
     private static Bitmap makeStreak(int len, int thick) {
         int dx = Math.max(1, Math.round(len * SLANT));
@@ -268,8 +270,9 @@ public final class Precipitation implements WeatherLayer {
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float x0 = thick * 0.5f + 1f, y0 = 1f;
-        float x1 = x0 + dx, y1 = 1f + len;
+        float xr = w - thick * 0.5f - 1f;             // верхний конец у правого края
+        float x0 = xr, y0 = 1f;
+        float x1 = xr - dx, y1 = 1f + len;            // нижний конец левее верхнего
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeWidth(thick);
