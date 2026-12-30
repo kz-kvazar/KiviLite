@@ -3,11 +3,15 @@ package com.minihome.tv.ui;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.BaseAdapter;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -18,33 +22,28 @@ import com.minihome.tv.core.Texts;
 import com.minihome.tv.data.HiddenApps;
 import com.minihome.tv.model.AppEntry;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 
 /**
  * Адаптер сетки приложений: одна карточка — значок и подпись.
- * Слушатели, контур и фон ставятся один раз при создании строки, дальше строка
- * только переиспользуется — так прокрутка не создаёт мусора.
+ * Зависит от сетки только через узкий контракт {@link RowScroller};
+ * общий контур и слушатель фокуса берутся из {@link FocusFx}.
  */
 public final class AppGridAdapter extends BaseAdapter {
 
-    /** Что карточка просит у экрана: открыть приложение или показать меню. */
     public interface Host {
         void onOpen(AppEntry app);
-
-        /** Меню по кнопке MENU. */
         void onMenu(AppEntry app);
-
-        /** Меню по удержанию ОК. */
         void onLongMenu(AppEntry app);
     }
 
-    /** Держатель элементов карточки. */
-    public static final class Holder {
-        public LinearLayout box;
+    private static final class Holder {
+        LinearLayout box;
         ImageView img;
         TextView tv;
-        public int position;
+        int position;
         String pkg;
         String label;
         boolean bgEdit;
@@ -57,16 +56,17 @@ public final class AppGridAdapter extends BaseAdapter {
     private final Context ctx;
     private final Style style;
     private final PackageManager pm;
-    private final HomeGrid grid;
+    private final RowScroller scroller;
     private final HiddenApps hidden;
     private final List<AppEntry> apps;
     private final Host host;
+    private final ViewOutlineProvider outlineProvider;
+    private final View.OnFocusChangeListener focus;
 
-    /** Значки в исходном размере: loadIcon — дорогой вызов, зовём один раз на пакет. */
     private final HashMap<String, Drawable> icons = new HashMap<String, Drawable>();
 
     private boolean editable;
-    private android.os.Handler handler;
+    private Handler handler;
     private Runnable pendingLong;
     private boolean menuShown;
 
@@ -86,21 +86,6 @@ public final class AppGridAdapter extends BaseAdapter {
             return true;
         }
     };
-    private final View.OnFocusChangeListener focus = new View.OnFocusChangeListener() {
-        public void onFocusChange(View view, boolean has) {
-            if (android.os.Build.VERSION.SDK_INT >= 21) view.setElevation(has ? style.dp(6) : 0f);
-            if (view.getWidth() > 0) {
-                view.setPivotX(view.getWidth() / 2f);
-                view.setPivotY(view.getHeight() / 2f);
-            }
-            // В выделении карточка чуть крупнее; сняли выделение — прежний размер.
-            // Без анимации: владелец просил полностью без анимаций. Рост строго из центра.
-            float k = has ? Style.GRID_FOCUS_SCALE : 1f;
-            view.setScaleX(k);
-            view.setScaleY(k);
-        }
-    };
-    /** Пульт: MENU — действия; ОК, удержанное дольше LONG_PRESS_MS, — тоже меню. */
     private final View.OnKeyListener key = new View.OnKeyListener() {
         public boolean onKey(View v, int code, KeyEvent ev) {
             final Holder h = (Holder) v.getTag();
@@ -111,9 +96,8 @@ public final class AppGridAdapter extends BaseAdapter {
                 }
                 return true;
             }
-            // До сетки DPAD_DOWN/UP не доходят: прокручиваем список сами, без анимации.
             if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP) {
-                if (ev.getAction() == KeyEvent.ACTION_DOWN) grid.scrollByRow(v, code);
+                if (ev.getAction() == KeyEvent.ACTION_DOWN) scroller.scrollByRow(v, h.position, code);
                 return false;
             }
             boolean okKey = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
@@ -143,15 +127,17 @@ public final class AppGridAdapter extends BaseAdapter {
         }
     };
 
-    public AppGridAdapter(Context ctx, Style style, HomeGrid grid,
+    public AppGridAdapter(Context ctx, Style style, RowScroller scroller,
                           List<AppEntry> apps, HiddenApps hidden, Host host) {
         this.ctx = ctx;
         this.style = style;
         this.pm = ctx.getPackageManager();
-        this.grid = grid;
+        this.scroller = scroller;
         this.apps = apps;
         this.hidden = hidden;
         this.host = host;
+        this.outlineProvider = Build.VERSION.SDK_INT >= 21 ? FocusFx.roundOutline(style) : null;
+        this.focus = FocusFx.listener(style, Style.GRID_FOCUS_SCALE);
     }
 
     public void setEditable(boolean e) {
@@ -163,8 +149,7 @@ public final class AppGridAdapter extends BaseAdapter {
         icons.clear();
     }
 
-    /** Убрать значки приложений, которых больше нет в системе. */
-    public void retainIcons(java.util.Collection<String> present) {
+    public void retainIcons(Collection<String> present) {
         icons.keySet().retainAll(present);
     }
 
@@ -175,8 +160,8 @@ public final class AppGridAdapter extends BaseAdapter {
         }
     }
 
-    private android.os.Handler handler() {
-        if (handler == null) handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Handler handler() {
+        if (handler == null) handler = new Handler(Looper.getMainLooper());
         return handler;
     }
 
@@ -208,13 +193,8 @@ public final class AppGridAdapter extends BaseAdapter {
             ll.setOnLongClickListener(longClick);
             ll.setOnKeyListener(key);
             ll.setOnFocusChangeListener(focus);
-            if (android.os.Build.VERSION.SDK_INT >= 21) {
-                ll.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                    @Override
-                    public void getOutline(View view, android.graphics.Outline outline) {
-                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), style.dp(14));
-                    }
-                });
+            if (outlineProvider != null) {
+                ll.setOutlineProvider(outlineProvider);
                 ll.setClipToOutline(false);
             }
 
@@ -239,7 +219,6 @@ public final class AppGridAdapter extends BaseAdapter {
         }
 
         h.position = position;
-        // Переиспользованная ячейка могла остаться увеличенной — приводим размер к её фокусу.
         if (h.box.getWidth() > 0 && h.box.getHeight() > 0) {
             h.box.setPivotX(h.box.getWidth() / 2f);
             h.box.setPivotY(h.box.getHeight() / 2f);

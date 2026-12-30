@@ -29,9 +29,13 @@ public final class WeatherRepository extends CachedRepository<Weather> {
     }
 
     public void setListener(final Listener l) {
+        if (l == null) {
+            setSink(null);
+            return;
+        }
         setSink(new Sink<Weather>() {
             public void onValue(Weather w) {
-                if (l != null) l.onWeather(w);
+                l.onWeather(w);
             }
         });
     }

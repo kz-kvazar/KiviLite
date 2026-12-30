@@ -19,20 +19,14 @@ import com.minihome.tv.fx.WeatherBackground;
 /**
  * Главный экран: шапка с курсами, погодой, сетью и часами, ряд плиток,
  * строка с кнопкой скрытых и сетка приложений.
- *
- * Класс только собирает разметку и показывает значения. Что делать по нажатию,
- * решает экран через Host — поэтому вид и поведение меняются независимо.
+ * Только разметка и показ значений; фон и действия передаются извне (принцип D).
  */
 public final class HomeScreen {
 
-    /** Что вид сообщает экрану о действиях пользователя. */
     public interface Host {
         void onTileClick(int index);
-
         void onHiddenChip();
     }
-
-    private final HomeScreen self = this;
 
     private final LinearLayout root;
     private final LinearLayout tileRow;
@@ -43,13 +37,13 @@ public final class HomeScreen {
     private final TextView hiddenChip;
     private final HeaderBar header;
     private View firstTile;
-    public HomeScreen(Context c, Style style, HomeGrid.Host gridHost, final Host host) {
 
+    public HomeScreen(Context c, Style style, WeatherBackground bg,
+                      HomeGrid.Host gridHost, final Host host) {
         root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
-        background = new WeatherBackground(c);
+        background = bg;
         root.setBackgroundDrawable(background);
-        // Карточки в выделении растут за свои границы — родители не должны их срезать.
         root.setClipChildren(false);
         root.setClipToPadding(false);
 
@@ -57,7 +51,6 @@ public final class HomeScreen {
         root.addView(header.view(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Плитки: одинаковая высота, значок вместо подписи.
         tileRow = new LinearLayout(c);
         tileRow.setOrientation(LinearLayout.HORIZONTAL);
         tileRow.setPadding(style.dp(26), style.dp(14), style.dp(26), style.dp(14));
@@ -86,7 +79,6 @@ public final class HomeScreen {
         root.addView(tileRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Тонкая светящаяся линия под плитками.
         View divider = new View(c);
         divider.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0x002F76C4, Style.SEPARATOR, 0x002F76C4}));
@@ -111,7 +103,6 @@ public final class HomeScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         captionRow.addView(captionView, cvp);
 
-        // Кнопка «Скрытые: N» — видно, куда уходят скрытые приложения, и их можно вернуть.
         hiddenChip = new TextView(c);
         hiddenChip.setTextSize(15f);
         hiddenChip.setTypeface(Typeface.DEFAULT_BOLD);
@@ -128,8 +119,8 @@ public final class HomeScreen {
         hiddenChip.setOnKeyListener(new View.OnKeyListener() {
             public boolean onKey(View v, int code, KeyEvent ev) {
                 if (code == KeyEvent.KEYCODE_DPAD_DOWN && ev.getAction() == KeyEvent.ACTION_DOWN) {
-                    android.widget.ListAdapter a = self.grid.getAdapter();
-                    self.grid.focusPosition(self.grid.getSelectedItemPosition(), a == null ? 0 : a.getCount());
+                    android.widget.ListAdapter a = grid.getAdapter();
+                    grid.focusPosition(grid.getSelectedItemPosition(), a == null ? 0 : a.getCount());
                     return true;
                 }
                 return false;
@@ -185,7 +176,6 @@ public final class HomeScreen {
         header.setNetKind(kind);
     }
 
-    /** Режим управления: подсказка в строке над сеткой (в обычном виде строки нет). */
     public void setEditMode(boolean on) {
         captionView.setText(on ? Texts.HINT[Texts.lang()] : "");
         captionView.setVisibility(on ? View.VISIBLE : View.GONE);
@@ -200,7 +190,6 @@ public final class HomeScreen {
         }
     }
 
-    /** Есть ли на экране настоящее выделение: корень в фокусе пульт не двигает. */
     public boolean hasUsefulFocus() {
         View f = root.findFocus();
         if (f == null) return false;

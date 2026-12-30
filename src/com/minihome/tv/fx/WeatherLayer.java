@@ -8,7 +8,7 @@ import android.graphics.Rect;
  * Фон (WeatherBackground) знает только этот контракт — новый эффект
  * добавляется новым классом, без правки фона (принципы O и D).
  */
-interface WeatherLayer {
+public interface WeatherLayer {
 
     /** Сброс состояния: частицы рассыпаются заново при следующем шаге. */
     void reset();

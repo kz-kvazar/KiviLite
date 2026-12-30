@@ -2,7 +2,6 @@ package com.minihome.tv;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -13,12 +12,13 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.Toast;
 
+import com.minihome.tv.core.AppLauncher;
 import com.minihome.tv.core.Deps;
-import com.minihome.tv.core.Sources;
 import com.minihome.tv.core.Style;
 import com.minihome.tv.core.Texts;
 import com.minihome.tv.data.AppCatalog;
 import com.minihome.tv.data.HiddenApps;
+import com.minihome.tv.fx.WeatherBackground;
 import com.minihome.tv.model.AppEntry;
 import com.minihome.tv.net.NetStatus;
 import com.minihome.tv.rates.Rates;
@@ -33,16 +33,16 @@ import com.minihome.tv.weather.WeatherRepository;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Главный экран лаунчера. Здесь только сборка частей и реакция на действия:
- * вид строит HomeScreen, список приложений — AppCatalog, скрытые — HiddenApps,
- * погоду и курсы отдают репозитории, фон — WeatherBackground.
- * Ни одна часть не знает про остальные напрямую — только через свои интерфейсы.
+ * Главный экран лаунчера: сборка частей и реакция на действия пользователя.
+ * Вид строит HomeScreen, запуск и переключение ТВ выполняет AppLauncher,
+ * список приложений — AppCatalog, скрытые — HiddenApps, фон — WeatherBackground.
  */
 public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.Host, AppGridAdapter.Host {
 
@@ -55,13 +55,14 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private AppGridAdapter adapter;
     private AppCatalog catalog;
     private HiddenApps hidden;
+    private AppLauncher launcher;
     private NetStatus net;
     private AppMenu menu;
     private WeatherRepository weather;
     private RatesRepository rates;
 
-    /** Список для адаптера: меняется на месте, адаптер получает notifyDataSetChanged. */
     private final List<AppEntry> apps = new ArrayList<AppEntry>();
+    private final Date clockDate = new Date();
     private final Handler handler = new Handler();
 
     private boolean editMode;
@@ -69,17 +70,15 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private boolean lastWasGrid = true;
     private long lastMenuAt;
     private String appsSignature;
-    /** Отпечаток набора установленных приложений: по нему чистим кэш значков. */
     private String installedSignature;
     private String lastTimeText, lastDateText;
     private int lastNetCode = -1;
 
-    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", java.util.Locale.US);
+    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("d MMMM, EEEE", Texts.locale());
 
     private static final long CLOCK_PERIOD = 15000L;
 
-    /** Часы и раз в десять минут проверка погоды и курсов (сами решают, нужен ли запрос). */
     private final Runnable clockTick = new Runnable() {
         public void run() {
             updateClock();
@@ -88,15 +87,11 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         }
     };
 
-    /**
-     * Движение фона: осадки двигаются на каждом кадре, кадр сияния меняется раз в четыре тика.
-     * Пятнадцать обновлений в секунду — этого достаточно и почти не стоит процессора.
-     */
     private final Runnable bgTick = new Runnable() {
         private int tick;
 
         public void run() {
-            com.minihome.tv.fx.WeatherBackground bg = screen == null ? null : screen.background();
+            WeatherBackground bg = screen == null ? null : screen.background();
             if (bg == null) return;
             tick++;
             bg.stepParticles(0.066f);
@@ -106,7 +101,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         }
     };
 
-    /** Установка, удаление, замена приложения: пересобираем сетку через короткую паузу. */
     private final BroadcastReceiver pkgReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -125,7 +119,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         }
     };
 
-    /** Сеть и своя тестовая команда осадков. */
     private final BroadcastReceiver netReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -142,23 +135,20 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        style = new Style(this);
         Deps deps = new Deps(this);
+        style = deps.style;
         net = deps.net;
         hidden = deps.hidden;
         catalog = deps.catalog;
-        menu = new AppMenu(this, hidden, new AppMenu.Host() {
+        launcher = deps.launcher;
+        menu = new AppMenu(this, hidden, deps.labels, new AppMenu.Host() {
             public void onListChanged() {
                 loadApps();
                 grid.focusPosition(lastGridPos, apps.size());
             }
-
-            public void onError(String message) {
-                showError(message);
-            }
         });
 
-        screen = new HomeScreen(this, style, this, this);
+        screen = new HomeScreen(this, style, deps.background, this, this);
         grid = screen.grid();
         setContentView(screen.root());
 
@@ -221,6 +211,8 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (weather != null) weather.setListener(null);
+        if (rates != null) rates.setListener(null);
         try {
             unregisterReceiver(netReceiver);
         } catch (Throwable ignored) {
@@ -232,10 +224,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         handler.removeCallbacksAndMessages(null);
     }
 
-    /**
-     * Система просит освободить память — отдаём кэши значков.
-     * Они восстановятся сами, а держать в лаунчере десятки мегабайт картинок незачем.
-     */
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -281,17 +269,15 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
 
     // ============ HomeScreen.Host ============
 
-    /** Плитка верхнего ряда: первая всегда включает телевизор, дальше — обычный запуск. */
     @Override
     public void onTileClick(int index) {
-        String[] tile = Sources.TILES[index];
-        if (Sources.TV_PACKAGE.equals(tile[0])) switchToTv();
-        launchTile(tile[0], tile[1]);
+        String err = launcher.openTile(index);
+        if (err != null) showError(err);
     }
 
     @Override
     public void onHiddenChip() {
-        hiddenMenu();
+        menu.showHiddenList();
     }
 
     @Override
@@ -302,22 +288,15 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
             chip.requestFocus();
             return true;
         }
-        return false;   // выше сетки — плитки, фокус ищет сама система
+        return false;
     }
 
     // ============ AppGridAdapter.Host ============
 
     @Override
     public void onOpen(AppEntry e) {
-        Intent i = new Intent(Intent.ACTION_MAIN);
-        i.addCategory(Intent.CATEGORY_LAUNCHER);
-        i.setComponent(new ComponentName(e.pkg, e.info.activityInfo.name));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        try {
-            startActivity(i);
-        } catch (Exception ex) {
-            showError(ex.toString());
-        }
+        String err = launcher.openApp(e);
+        if (err != null) showError(err);
     }
 
     @Override
@@ -334,9 +313,9 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
 
     private void updateClock() {
         if (screen == null) return;
-        Date now = new Date();
-        String t = timeFormat.format(now);
-        String d = dateFormat.format(now);
+        clockDate.setTime(System.currentTimeMillis());
+        String t = timeFormat.format(clockDate);
+        String d = dateFormat.format(clockDate);
         if (!t.equals(lastTimeText) || !d.equals(lastDateText)) {
             lastTimeText = t;
             lastDateText = d;
@@ -352,7 +331,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         screen.setNetKind(kind);
     }
 
-    /** Погода и курсы обновляются по своему сроку годности — здесь только повод проверить. */
     private void updateRateAndWeather() {
         if (weather != null) weather.refresh(false);
         if (rates != null) rates.refresh(false);
@@ -370,28 +348,23 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
 
     private void loadApps() {
         List<AppEntry> all = catalog.list();
-        HashSet<String> present = new HashSet<String>();
-        StringBuilder pkgs = new StringBuilder();
-        for (int i = 0; i < all.size(); i++) {
-            String p = all.get(i).pkg;
-            present.add(p);
-            pkgs.append(p).append(',');
-        }
-        hidden.retainOnly(present);          // удалённые приложения больше не «скрытые»
-
-        // Состав установленных приложений изменился — значки в кэше устарели.
+        StringBuilder pkgs = new StringBuilder(all.size() * 24);
+        for (int i = 0; i < all.size(); i++) pkgs.append(all.get(i).pkg).append(',');
         String installed = pkgs.toString();
+
+        // Кэш значков и список скрытых чистим только когда изменился состав пакетов.
         if (!installed.equals(installedSignature)) {
             installedSignature = installed;
-            adapter.clearCaches();
+            HashSet<String> present = new HashSet<String>(all.size());
+            for (int i = 0; i < all.size(); i++) present.add(all.get(i).pkg);
+            hidden.retainOnly(present);
+            adapter.retainIcons(present);
         }
-        adapter.retainIcons(present);
 
-        // Содержимое сетки зависит ещё от режима и набора скрытых.
         StringBuilder sig = new StringBuilder(installed);
         sig.append('|').append(editMode ? 1 : 0).append('|');
         List<String> hid = new ArrayList<String>(hidden.all());
-        java.util.Collections.sort(hid);
+        Collections.sort(hid);
         for (int i = 0; i < hid.size(); i++) sig.append(hid.get(i)).append(',');
         screen.setHiddenCount(hidden.size());
         String listSig = sig.toString();
@@ -419,20 +392,11 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
 
     // ============ Меню приложения ============
 
-    /** Долгое нажатие может прийти и от сетки, и от карточки — показываем меню один раз. */
     private void appMenuOnce(AppEntry e) {
         long now = System.currentTimeMillis();
         if (now - lastMenuAt < 900L) return;
         lastMenuAt = now;
-        appMenu(e);
-    }
-
-    private void appMenu(AppEntry e) {
         menu.showFor(e.pkg, e.label, hidden.isHidden(e.pkg));
-    }
-
-    private void hiddenMenu() {
-        menu.showHiddenList();
     }
 
     // ============ Клавиши и фокус ============
@@ -450,7 +414,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         return super.onKeyDown(keyCode, ev);
     }
 
-    /** «Назад» не закрывает лаунчер: иначе система показывает приложение, из которого вышли. */
     @Override
     public void onBackPressed() {
         if (editMode) {
@@ -468,7 +431,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         ensureFocus();
     }
 
-    /** Страховка: после возврата из приложения выделение иногда теряется и пульт молчит. */
     private void ensureFocus() {
         if (screen == null) return;
         screen.root().post(new Runnable() {
@@ -483,35 +445,6 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
                 if (!screen.hasUsefulFocus() && apps.size() > 0) grid.focusPosition(0, apps.size());
             }
         });
-    }
-
-    // ============ Запуск ============
-
-    private void launchTile(String pkg, String cls) {
-        Intent i = new Intent(Intent.ACTION_MAIN);
-        i.setComponent(new ComponentName(pkg, cls));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(i);
-        } catch (Exception e) {
-            showError(pkg + ": " + e);
-        }
-    }
-
-    /**
-     * Плитка «ТВ» должна открывать телевизор, а не последний вход: приложение само
-     * возобновляет аналог, цифру или HDMI. Поэтому сначала переключаем источник
-     * на цифровое ТВ через вендорский API, затем запускаем приложение.
-     */
-    private void switchToTv() {
-        try {
-            Class<?> cm = Class.forName("com.mstar.android.tv.TvCommonManager");
-            Object mgr = cm.getMethod("getInstance").invoke(null);
-            Class<?> src = Class.forName("com.mstar.android.tvapi.common.vo.EnumInputSource");
-            Object dtv = src.getField("E_INPUT_SOURCE_DTV").get(null);
-            cm.getMethod("setInputSource", src).invoke(mgr, dtv);
-        } catch (Throwable ignored) {
-        }
     }
 
     private void showError(String s) {

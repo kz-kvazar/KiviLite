@@ -9,9 +9,9 @@ import java.util.Locale;
 public final class Texts {
 
     public static final String[] HINT = {
-        "Выберите приложение: удалить, скрыть или вернуть на экран",
-        "Виберіть програму: видалити, сховати або повернути на екран",
-        "Pick an app: uninstall, hide or restore"};
+        "Выберите приложение: скрыть или вернуть на экран",
+        "Виберіть програму: сховати або повернути на екран",
+        "Pick an app: hide or restore"};
     public static final String[] HIDDEN_SUFFIX = {" (скрыто)", " (приховано)", " (hidden)"};
     public static final String[] HIDDEN_CAPTION = {"Скрытые:", "Приховані:", "Hidden:"};
     public static final String[] HIDDEN_TITLE = {"Скрытые приложения", "Приховані програми", "Hidden apps"};
@@ -19,27 +19,26 @@ public final class Texts {
     public static final String[] OPEN_ERROR = {
         "Не удалось открыть: ", "Не вдалося відкрити: ", "Could not open: "};
 
-    /** Меню приложения: [0] удалить, [1] скрыть или вернуть, [2] отмена. */
+    /** Меню приложения: [0] скрыть или вернуть, [1] отмена. Удаление с пульта запрещено. */
     public static String[] appMenu(boolean hidden) {
         int li = lang();
         if (hidden) {
             return li == 1
-                    ? new String[]{"Повернути на головний екран", "Видалити програму", "Скасувати"}
+                    ? new String[]{"Повернути на головний екран", "Скасувати"}
                     : li == 2
-                    ? new String[]{"Restore to home screen", "Uninstall app", "Cancel"}
-                    : new String[]{"Вернуть на главный экран", "Удалить приложение", "Отмена"};
+                    ? new String[]{"Restore to home screen", "Cancel"}
+                    : new String[]{"Вернуть на главный экран", "Отмена"};
         }
         return li == 1
-                ? new String[]{"Видалити програму", "Сховати з головного екрана", "Скасувати"}
+                ? new String[]{"Сховати з головного екрана", "Скасувати"}
                 : li == 2
-                ? new String[]{"Uninstall app", "Hide from home screen", "Cancel"}
-                : new String[]{"Удалить приложение", "Скрыть с главного экрана", "Отмена"};
+                ? new String[]{"Hide from home screen", "Cancel"}
+                : new String[]{"Скрыть с главного экрана", "Отмена"};
     }
 
     /**
      * Язык интерфейса из настроек телевизора: 0 — русский, 1 — украинский,
-     * 2 — английский. Английский — язык по умолчанию: любой другой язык
-     * системы (немецкий, польский, китайский…) показывается по-английски.
+     * 2 — английский. Английский — язык по умолчанию для всех остальных языков.
      */
     public static int lang() {
         Locale lc = Locale.getDefault();

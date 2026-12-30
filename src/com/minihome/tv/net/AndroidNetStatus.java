@@ -4,9 +4,15 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.Enumeration;
+
 /**
- * Реализация состояния сети для Android TV. Кабель проверяем первым:
- * при включённом Wi-Fi вставленный шнур раньше не менял значок.
+ * Состояние сети для Android TV: кабель проверяем первым, затем Wi-Fi.
  */
 public final class AndroidNetStatus implements NetStatus {
 
@@ -39,28 +45,20 @@ public final class AndroidNetStatus implements NetStatus {
         }
     }
 
-    /**
-     * Кабель: сначала несущая (шнур воткнут, адрес ещё не пришёл),
-     * потом адрес на интерфейсе eth*.
-     */
-    private boolean ethUp() {
-        try {
-            java.io.BufferedReader r = new java.io.BufferedReader(
-                    new java.io.FileReader("/sys/class/net/eth0/carrier"));
+    private static boolean ethUp() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/sys/class/net/eth0/carrier"))) {
             String c = r.readLine();
-            r.close();
             if (c != null && "1".equals(c.trim())) return true;
         } catch (Throwable ignored) {
         }
         try {
-            java.util.Enumeration<java.net.NetworkInterface> e =
-                    java.net.NetworkInterface.getNetworkInterfaces();
-            while (e.hasMoreElements()) {
-                java.net.NetworkInterface ni = e.nextElement();
+            Enumeration<NetworkInterface> e = NetworkInterface.getNetworkInterfaces();
+            while (e != null && e.hasMoreElements()) {
+                NetworkInterface ni = e.nextElement();
                 if (!ni.getName().startsWith("eth")) continue;
-                java.util.Enumeration<java.net.InetAddress> as = ni.getInetAddresses();
+                Enumeration<InetAddress> as = ni.getInetAddresses();
                 while (as.hasMoreElements()) {
-                    if (as.nextElement() instanceof java.net.Inet4Address) return true;
+                    if (as.nextElement() instanceof Inet4Address) return true;
                 }
             }
         } catch (Throwable ignored) {

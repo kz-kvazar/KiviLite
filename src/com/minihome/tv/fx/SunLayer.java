@@ -11,7 +11,7 @@ import android.graphics.Shader;
  * Солнечный слой: тёплое свечение у верха и жёлтая пелена по экрану.
  * Шейдеры собираются один раз на размер экрана и переиспользуются.
  */
-final class SunLayer implements WeatherLayer {
+public final class SunLayer implements WeatherLayer {
 
     private final Paint paint = new Paint(Paint.DITHER_FLAG);
     private Shader wash, glow;

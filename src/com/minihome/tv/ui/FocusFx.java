@@ -13,17 +13,17 @@ import com.minihome.tv.core.Style;
  */
 public final class FocusFx {
 
-    public static void apply(final Style style, final View v, final float scale) {
-        if (Build.VERSION.SDK_INT >= 21) {
-            v.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), style.dp(14));
-                }
-            });
-            v.setClipToOutline(false);
-        }
-        v.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+    public static ViewOutlineProvider roundOutline(final Style style) {
+        return new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), style.dp(14));
+            }
+        };
+    }
+
+    public static View.OnFocusChangeListener listener(final Style style, final float scale) {
+        return new View.OnFocusChangeListener() {
             public void onFocusChange(View view, boolean has) {
                 if (Build.VERSION.SDK_INT >= 21) view.setElevation(has ? style.dp(6) : 0f);
                 if (view.getWidth() > 0) {
@@ -34,7 +34,15 @@ public final class FocusFx {
                 view.setScaleX(k);
                 view.setScaleY(k);
             }
-        });
+        };
+    }
+
+    public static void apply(Style style, View v, float scale) {
+        if (Build.VERSION.SDK_INT >= 21) {
+            v.setOutlineProvider(roundOutline(style));
+            v.setClipToOutline(false);
+        }
+        v.setOnFocusChangeListener(listener(style, scale));
     }
 
     private FocusFx() {

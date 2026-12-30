@@ -6,7 +6,10 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.11.** The launcher is stable and verified on real hardware. Latest changes: 2.0.11
+**Version 2.0.12.** The launcher is stable and verified on real hardware. Latest changes: 2.0.12
+(reduced turn of trickling drops, larger glass drops and streak trails, every glass drop
+originates from a real falling drop; removed app uninstall from the home screen remote menu;
+SOLID refactoring and code optimization), 2.0.11
 (round-oval traces; drops without a trace fall through the whole screen), 2.0.10
 (traces are murky soft spots with wide run-down bands), 2.0.9
 (traces bound to drops: a drop vanishes at its landing point), 2.0.8
@@ -25,8 +28,8 @@ on a `Canvas`.
 
 | Metric | Value |
 |---|---|
-| APK size | **49,622 B** (minified release), debug build — 57,813 B |
-| dex size | **74,480 B** after R8 (debug build — 98,692 B) |
+| APK size | **53,719 B** (minified release) |
+| dex size | **75,436 B** after R8 |
 | Source | **2 997** lines of Java, 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
@@ -47,7 +50,7 @@ quick-access tiles and the app grid:
 
 ![Edit mode](docs/screenshots/edit-mode.png)
 
-**App menu** — delete, hide, or bring back to the home screen (nothing is deleted silently):
+**App menu** — hide or bring back to the home screen (uninstalling from the home screen remote is disabled):
 
 ![App menu](docs/screenshots/app-menu.png)
 
@@ -72,7 +75,7 @@ quick-access tiles and the app grid:
 - 5 columns, alphabetical order, two-line labels.
 - Hide and restore apps via `SharedPreferences` (`minihome/hidden`), a
   "Hidden: N" chip and a dedicated hidden-apps menu.
-- Uninstall goes through the system dialog (`ACTION_DELETE`) — nothing is removed silently.
+- Uninstalling apps from the home screen remote is disabled to prevent accidental removal.
 - **Edit mode** — the button next to the section title: cards get a coloured frame and
   OK opens the app menu instead of launching; exit with "Done", BACK or MENU.
 - Holding OK on a card (≈650 ms) opens the same menu.

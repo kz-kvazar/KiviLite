@@ -29,9 +29,13 @@ public final class RatesRepository extends CachedRepository<Rates> {
     }
 
     public void setListener(final Listener l) {
+        if (l == null) {
+            setSink(null);
+            return;
+        }
         setSink(new Sink<Rates>() {
             public void onValue(Rates r) {
-                if (l != null) l.onRates(r);
+                l.onRates(r);
             }
         });
     }
@@ -52,7 +56,16 @@ public final class RatesRepository extends CachedRepository<Rates> {
 
     @Override
     protected Rates fetch(Rates previous) throws Exception {
-        return source.fetch();
+        Rates r = source.fetch();
+        if (r == null) return null;
+        if (previous == null) return r;
+        // При сбое одного из двух сервисов сохраняем последнее известное значение второго.
+        return new Rates(
+                r.usd != null ? r.usd : previous.usd,
+                r.eur != null ? r.eur : previous.eur,
+                r.btc != null ? r.btc : previous.btc,
+                r.eth != null ? r.eth : previous.eth,
+                r.ts);
     }
 
     @Override
