@@ -8,12 +8,12 @@ public final class Sources {
 
     /** Плитки: пакет, класс, цвет, подписи (русский, украинский, английский). */
     public static final String[][] TILES = {
-        {"com.mstar.tv.tvplayer.ui", "com.mstar.tv.tvplayer.ui.RootActivity", "5AA9FF", "ТВ", "ТБ", "TV"},
-        {"tv.fun.settings", "tv.fun.settings.inputsource.InputSourceActivity", "35C9AE", "HDMI", "HDMI", "HDMI"},
-        {"tv.fun.settings", "tv.fun.settings.general.GeneralSettingsActivity", "F0B95A", "Настройки", "Налаштування", "Settings"},
-        {"com.android.tv.settings", "com.android.tv.settings.MainSettings", "8CD96A", "Android", "Android", "Android"},
-        {"tv.fun.settings", "tv.fun.settings.picaudio.PicAudioSettingsActivity", "E8785A", "Картинка", "Зображення", "Picture"},
-        {"tv.fun.filemanager", "tv.fun.filemanager.FunFileManagerActivity", "B39BEA", "Файлы", "Файли", "Files"}
+        {"com.mstar.tv.tvplayer.ui", "com.mstar.tv.tvplayer.ui.RootActivity", "7AB8FF", "ТВ", "ТБ", "TV"},
+        {"tv.fun.settings", "tv.fun.settings.inputsource.InputSourceActivity", "5AD6C0", "HDMI", "HDMI", "HDMI"},
+        {"tv.fun.settings", "tv.fun.settings.general.GeneralSettingsActivity", "F5C66E", "Настройки", "Налаштування", "Settings"},
+        {"com.android.tv.settings", "com.android.tv.settings.MainSettings", "94DC78", "Android", "Android", "Android"},
+        {"tv.fun.settings", "tv.fun.settings.picaudio.PicAudioSettingsActivity", "F08E74", "Картинка", "Зображення", "Picture"},
+        {"tv.fun.filemanager", "tv.fun.filemanager.FunFileManagerActivity", "C2AEF5", "Файлы", "Файли", "Files"}
     };
 
     /** Телевизор открываем всегда на цифровом источнике, а не на последнем входе. */

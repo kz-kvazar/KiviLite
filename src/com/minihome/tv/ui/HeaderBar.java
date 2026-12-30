@@ -1,7 +1,6 @@
 package com.minihome.tv.ui;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -10,8 +9,9 @@ import android.widget.TextView;
 import com.minihome.tv.core.Style;
 
 /**
- * Шапка экрана: курсы, погода, сеть, часы и дата. Отдельный вид, потому что это
- * только отображение — экран не обязан знать, как собраны эти элементы.
+ * Шапка экрана в стиле MD3 Top App Bar: сгруппированные тональные капсулы
+ * (курсы слева, погода и сеть справа) и чистая типографика часов и даты.
+ * Порядок элементов сохранён: курсы -> погода -> сеть -> часы/дата.
  */
 public final class HeaderBar {
 
@@ -27,87 +27,110 @@ public final class HeaderBar {
         bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(style.dp(40), 0, style.dp(40), 0);
+        bar.setPadding(style.dp(36), style.dp(14), style.dp(36), style.dp(4));
 
-        // Курсы валют слева: значок и число, обновление редко.
-        LinearLayout ratesBox = new LinearLayout(c);
-        ratesBox.setOrientation(LinearLayout.HORIZONTAL);
-        ratesBox.setGravity(Gravity.CENTER_VERTICAL);
+        // Слева: единая MD3-капсула курсов валют, выровненная строго по левому краю 36 dp.
+        LinearLayout leftSlot = new LinearLayout(c);
+        leftSlot.setOrientation(LinearLayout.HORIZONTAL);
+        leftSlot.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+
+        LinearLayout ratesPill = new LinearLayout(c);
+        ratesPill.setOrientation(LinearLayout.HORIZONTAL);
+        ratesPill.setGravity(Gravity.CENTER_VERTICAL);
+        ratesPill.setBackgroundDrawable(style.pillSurface());
+        ratesPill.setPadding(style.dp(16), style.dp(9), style.dp(18), style.dp(9));
+
         for (int i = 0; i < 4; i++) {
             LinearLayout rateBox = new LinearLayout(c);
             rateBox.setOrientation(LinearLayout.HORIZONTAL);
             rateBox.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rbp.setMargins(style.dp(24), 0, 0, 0);
+            rbp.setMargins(i == 0 ? 0 : style.dp(18), 0, 0, 0);
             rateBox.setLayoutParams(rbp);
 
             CoinIcon icon = new CoinIcon(c, i);
-            rateBox.addView(icon, new LinearLayout.LayoutParams(style.dp(26), style.dp(26)));
+            rateBox.addView(icon, new LinearLayout.LayoutParams(style.dp(22), style.dp(22)));
 
             TextView rv = new TextView(c);
             rv.setTextColor(Style.TEXT_MAIN);
-            rv.setTextSize(16f);
-            rv.setTypeface(Typeface.DEFAULT_BOLD);
-            rv.setShadowLayer(style.dp(3f), 0, 0, Style.SHADOW);
+            rv.setTextSize(15f);
+            rv.setTypeface(style.fontMedium());
+            rv.setIncludeFontPadding(false);
             LinearLayout.LayoutParams rvp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rvp.setMargins(style.dp(6), 0, 0, 0);
             rateBox.addView(rv, rvp);
             rateViews[i] = rv;
-            ratesBox.addView(rateBox);
+            ratesPill.addView(rateBox);
         }
-        bar.addView(ratesBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        leftSlot.addView(ratesPill, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, style.dp(44)));
+        bar.addView(leftSlot, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Погода: значок и температура рядом с часами, крупно.
-        LinearLayout weatherRow = new LinearLayout(c);
-        weatherRow.setOrientation(LinearLayout.HORIZONTAL);
-        weatherRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Погода: синхронизированная по высоте MD3-капсула (значок + температура, без города).
+        LinearLayout weatherPill = new LinearLayout(c);
+        weatherPill.setOrientation(LinearLayout.HORIZONTAL);
+        weatherPill.setGravity(Gravity.CENTER_VERTICAL);
+        weatherPill.setBackgroundDrawable(style.pillSurface());
+        weatherPill.setPadding(style.dp(14), 0, style.dp(16), 0);
+
         weatherIcon = new WeatherIcon(c);
-        weatherRow.addView(weatherIcon, new LinearLayout.LayoutParams(style.dp(42), style.dp(42)));
+        weatherPill.addView(weatherIcon, new LinearLayout.LayoutParams(style.dp(32), style.dp(32)));
+
         weatherView = new TextView(c);
         weatherView.setTextColor(Style.TEXT_MAIN);
-        weatherView.setTextSize(30f);
-        weatherView.setTypeface(Typeface.DEFAULT_BOLD);
-        weatherView.setShadowLayer(style.dp(3f), 0, 0, Style.SHADOW);
+        weatherView.setTextSize(23f);
+        weatherView.setTypeface(style.fontMedium());
+        weatherView.setIncludeFontPadding(false);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wlp.setMargins(style.dp(10), 0, 0, 0);
-        weatherRow.addView(weatherView, wlp);
-        LinearLayout.LayoutParams wrp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wrp.setMargins(0, 0, style.dp(26), 0);
-        bar.addView(weatherRow, wrp);
+        wlp.setMargins(style.dp(8), 0, 0, 0);
+        weatherPill.addView(weatherView, wlp);
 
-        // Сеть: значок в мягкой подложке.
+        LinearLayout.LayoutParams wrp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, style.dp(44));
+        wrp.setMargins(0, 0, style.dp(10), 0);
+        bar.addView(weatherPill, wrp);
+
+        // Сеть: MD3-капсула той же высоты 44 dp.
         LinearLayout netChip = new LinearLayout(c);
         netChip.setGravity(Gravity.CENTER);
-        netChip.setBackgroundDrawable(style.rounded(0x1FFFFFFF, 0, 0));
-        netChip.setPadding(style.dp(10), style.dp(6), style.dp(10), style.dp(6));
+        netChip.setBackgroundDrawable(style.pillSurface());
+        netChip.setPadding(style.dp(12), 0, style.dp(12), 0);
         netView = new NetIcon(c);
-        netChip.addView(netView, new LinearLayout.LayoutParams(style.dp(46), style.dp(40)));
+        netChip.addView(netView, new LinearLayout.LayoutParams(style.dp(34), style.dp(28)));
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        np.setMargins(0, 0, style.dp(26), 0);
+                ViewGroup.LayoutParams.WRAP_CONTENT, style.dp(44));
+        np.setMargins(0, 0, style.dp(20), 0);
         bar.addView(netChip, np);
 
-        // Часы и дата справа.
+        // Часы и дата справа: чистая MD3 Display/Label иерархия.
         LinearLayout timeCol = new LinearLayout(c);
         timeCol.setOrientation(LinearLayout.VERTICAL);
         timeCol.setGravity(Gravity.RIGHT);
+
         clockView = new TextView(c);
         clockView.setTextColor(Style.TEXT_MAIN);
-        clockView.setTextSize(54f);
-        clockView.setTypeface(Typeface.DEFAULT_BOLD);
-        clockView.setShadowLayer(style.dp(3f), 0, 0, Style.SHADOW);
+        clockView.setTextSize(48f);
+        clockView.setTypeface(style.fontMedium());
+        clockView.setIncludeFontPadding(false);
+        clockView.setShadowLayer(style.dp(3f), 0, style.dp(1f), Style.SHADOW);
         clockView.setGravity(Gravity.RIGHT);
         timeCol.addView(clockView);
+
         dateView = new TextView(c);
         dateView.setTextColor(Style.HEADER_TEXT);
-        dateView.setTextSize(20f);
-        dateView.setShadowLayer(style.dp(3f), 0, 0, Style.SHADOW);
+        dateView.setTextSize(16f);
+        dateView.setTypeface(style.fontRegular());
+        dateView.setIncludeFontPadding(false);
+        dateView.setShadowLayer(style.dp(2f), 0, style.dp(1f), Style.SHADOW);
         dateView.setGravity(Gravity.RIGHT);
-        timeCol.addView(dateView);
+        LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dpLp.setMargins(0, style.dp(2), 0, 0);
+        timeCol.addView(dateView, dpLp);
+
         bar.addView(timeCol);
     }
 

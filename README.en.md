@@ -6,7 +6,11 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.13.** The launcher is stable and verified on real hardware. Latest changes: 2.0.13
+**Version 2.0.14.** The launcher is stable and verified on real hardware. Latest changes: 2.0.14
+(glass drops, dew and trails reduced by 30%; UI refreshed to Google Material Design 3 for TV:
+20 dp tonal surfaces without loud coloured borders, MD3 TV Focus Ring, grouped header pills,
+8 dp spacing grid, unified 36 dp vertical alignment and dark Material dialogs without touching
+logic or live background), 2.0.13
 (realistic 3-depth-plane rain with near bokeh streaks, 3D glass drops with contact shadow,
 live backdrop colour caustics via `BackdropAware` and dual specular highlight, fine dew layer,
 seamless `drawBitmapMesh` wet trails, stick-slip motion and drop coalescence), 2.0.12
@@ -31,9 +35,9 @@ on a `Canvas`.
 
 | Metric | Value |
 |---|---|
-| APK size | **57,812 B** (minified release) |
-| dex size | **82,904 B** after R8 |
-| Source | **5,196** lines of Java (48 files), 0 XML layouts |
+| APK size | **57,815 B** (minified release) |
+| dex size | **83,460 B** after R8 |
+| Source | **5,303** lines of Java (48 files), 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
 | Idle CPU | **≈ 0%** (never shows up in `dumpsys cpuinfo`) |

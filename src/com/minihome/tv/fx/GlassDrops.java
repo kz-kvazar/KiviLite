@@ -97,7 +97,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
     @Override
     public void onDropHit(float x, float y, float scale) {
         if (scale < MICRO_THRESHOLD) {
-            spawnMicro(x, y, 7f + scale * 22f);
+            spawnMicro(x, y, 5f + scale * 15f);
             return;
         }
         int i = pickSlot();
@@ -127,9 +127,9 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         int splashes = scale > 1.0f ? 2 : 1;
         for (int s = 0; s < splashes; s++) {
             double ang = rnd.nextDouble() * Math.PI * 2.0;
-            float dist = (16f + rnd.nextFloat() * 24f) * scale;
+            float dist = (11f + rnd.nextFloat() * 17f) * scale;
             spawnMicro(x + (float) Math.cos(ang) * dist, y + (float) Math.sin(ang) * dist,
-                    6f + rnd.nextFloat() * 7f);
+                    4.2f + rnd.nextFloat() * 4.9f);
         }
     }
 
@@ -215,7 +215,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
 
                 float ddx = tx[i] - lastStampX[i];
                 float ddy = ty[i] - lastStampY[i];
-                float step = 18f * tscale[i];
+                float step = 12.6f * tscale[i];
                 if (ddx * ddx + ddy * ddy >= step * step && tn[i] < TRAIL) {
                     lastStampX[i] = tx[i];
                     lastStampY[i] = ty[i];
@@ -233,12 +233,12 @@ public final class GlassDrops implements DropSurface, BackdropAware {
     /** Стекающая капля поглощает встречные крупные капли и мелкую росу, набирая массу и скорость. */
     private void absorbNearby(int i) {
         float x = tx[i], y = ty[i];
-        float r = 26f * tscale[i];
+        float r = 18.2f * tscale[i];
         float r2 = r * r;
         for (int k = 0; k < TRACES; k++) {
             if (k == i || tlife[k] <= 0.3f) continue;
             float dy = ty[k] - y;
-            if (dy < -8f || dy > r) continue;
+            if (dy < -6f || dy > r) continue;
             float dx = tx[k] - x;
             if (dx * dx + dy * dy <= r2) {
                 float merged = (float) Math.hypot(tscale[i], tscale[k] * 0.50f);
@@ -252,12 +252,12 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             }
         }
         // Проглатываем мелкую росу прямо под траекторией — капля «прочищает» стекло за собой.
-        float mr = 22f * tscale[i];
+        float mr = 15.4f * tscale[i];
         float mr2 = mr * mr;
         for (int m = 0; m < MICROS; m++) {
             if (mlife[m] <= 0f) continue;
             float dy = my[m] - y;
-            if (dy < -10f || dy > mr) continue;
+            if (dy < -7f || dy > mr) continue;
             float dx = mx[m] - x;
             if (dx * dx + dy * dy <= mr2) {
                 mlife[m] = 0f;
@@ -285,7 +285,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             float age = mlifeMax[m] - l;
             float k = Math.min(1f, Math.min(age / 0.14f, l / 2.0f));
             if (k <= 0.03f) continue;
-            int sz = Math.max(5, (int) msize[m]);
+            int sz = Math.max(4, (int) msize[m]);
             int x0 = (int) mx[m] - sz / 2;
             int y0 = (int) my[m] - sz / 2;
             paint.setAlpha((int) (205 * k));
@@ -314,8 +314,8 @@ public final class GlassDrops implements DropSurface, BackdropAware {
 
             boolean useRun = tMobile[i] && tn[i] >= 2;
             Bitmap sp = useRun ? runDrops[tVariant[i] % 3] : beadDrops[tVariant[i] & 1];
-            int dw = Math.max(8, (int) (sp.getWidth() * sc * grow * sx));
-            int dh = Math.max(8, (int) (sp.getHeight() * sc * grow * sy));
+            int dw = Math.max(6, (int) (sp.getWidth() * sc * grow * sx));
+            int dh = Math.max(6, (int) (sp.getHeight() * sc * grow * sy));
             int dx = (int) tx[i] - dw / 2;
             int dy = (int) ty[i] - dh / 2;
             dst.set(dx, dy, dx + dw, dy + dh);
@@ -354,7 +354,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         int rows = n;
         if (rows < 1 || rows > TRAIL) return;
 
-        float maxHalfW = 14.5f * sc;                          // полная ширина ~29*sc (чуть уже капли)
+        float maxHalfW = 10.15f * sc;                         // полная ширина ~20*sc (-30%, чуть уже капли)
         for (int j = 0; j <= rows; j++) {
             float x = (j < n) ? trailX[base + j] : tx[i];
             float y = (j < n) ? trailY[base + j] : ty[i];
@@ -379,8 +379,8 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             float frac = j / (float) n;
             float msc = (0.12f + 0.045f * sz) * sc;
             Bitmap mb = beadDrops[j & 1];
-            int mw = Math.max(5, (int) (mb.getWidth() * msc));
-            int mh = Math.max(5, (int) (mb.getHeight() * msc));
+            int mw = Math.max(4, (int) (mb.getWidth() * msc));
+            int mh = Math.max(4, (int) (mb.getHeight() * msc));
             paint.setAlpha((int) (195 * k * (0.40f + 0.60f * frac)));
             int bx = (int) trailX[base + j] - mw / 2;
             int by = (int) trailY[base + j] - mh / 2;
@@ -411,13 +411,13 @@ public final class GlassDrops implements DropSurface, BackdropAware {
 
     private void buildSprites() {
         try {
-            runDrops[0] = buildDropSprite(66, 84, true, 0.0f);
-            runDrops[1] = buildDropSprite(64, 88, true, -0.14f);
-            runDrops[2] = buildDropSprite(68, 82, true, 0.14f);
-            beadDrops[0] = buildDropSprite(50, 54, false, -0.08f);
-            beadDrops[1] = buildDropSprite(56, 48, false, 0.09f);
-            microDrop = buildDropSprite(18, 18, false, 0.0f);
-            causticMask = buildCausticMask(44, 30);
+            runDrops[0] = buildDropSprite(46, 58, true, 0.0f);
+            runDrops[1] = buildDropSprite(45, 62, true, -0.14f);
+            runDrops[2] = buildDropSprite(48, 58, true, 0.14f);
+            beadDrops[0] = buildDropSprite(35, 38, false, -0.08f);
+            beadDrops[1] = buildDropSprite(39, 34, false, 0.09f);
+            microDrop = buildDropSprite(13, 13, false, 0.0f);
+            causticMask = buildCausticMask(32, 22);
             wetStreakBmp = buildWetStreakBitmap(32, 128);
         } catch (Throwable ignored) {
             runDrops[0] = null;

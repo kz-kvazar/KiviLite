@@ -2,8 +2,6 @@ package com.minihome.tv.ui;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -53,7 +51,7 @@ public final class HomeScreen {
 
         tileRow = new LinearLayout(c);
         tileRow.setOrientation(LinearLayout.HORIZONTAL);
-        tileRow.setPadding(style.dp(26), style.dp(14), style.dp(26), style.dp(14));
+        tileRow.setPadding(style.dp(28), style.dp(10), style.dp(28), style.dp(8));
         tileRow.setClipChildren(false);
         tileRow.setClipToPadding(false);
         for (int i = 0; i < Sources.TILES.length; i++) {
@@ -65,8 +63,8 @@ public final class HomeScreen {
             tile.setFocusable(true);
             tile.setClickable(true);
             tile.setBackgroundDrawable(style.tileCard(accent));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, style.dp(80), 1f);
-            lp.setMargins(style.dp(7), style.dp(6), style.dp(7), style.dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, style.dp(76), 1f);
+            lp.setMargins(style.dp(8), style.dp(4), style.dp(8), style.dp(4));
             tile.setLayoutParams(lp);
             tile.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -79,18 +77,10 @@ public final class HomeScreen {
         root.addView(tileRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        View divider = new View(c);
-        divider.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x002F76C4, Style.SEPARATOR, 0x002F76C4}));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, style.dp(1)));
-        dlp.setMargins(style.dp(40), 0, style.dp(40), 0);
-        root.addView(divider, dlp);
-
         captionRow = new LinearLayout(c);
         captionRow.setOrientation(LinearLayout.HORIZONTAL);
         captionRow.setGravity(Gravity.CENTER_VERTICAL);
-        captionRow.setPadding(style.dp(36), 0, style.dp(36), 0);
+        captionRow.setPadding(style.dp(36), style.dp(4), style.dp(36), style.dp(4));
         captionRow.setClipChildren(false);
         captionRow.setClipToPadding(false);
 
@@ -98,19 +88,21 @@ public final class HomeScreen {
         captionView.setText("");
         captionView.setVisibility(View.GONE);
         captionView.setTextColor(Style.TEXT_DIM);
-        captionView.setTextSize(15f);
+        captionView.setTextSize(14f);
+        captionView.setTypeface(style.fontMedium());
         LinearLayout.LayoutParams cvp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         captionRow.addView(captionView, cvp);
 
         hiddenChip = new TextView(c);
-        hiddenChip.setTextSize(15f);
-        hiddenChip.setTypeface(Typeface.DEFAULT_BOLD);
+        hiddenChip.setTextSize(14f);
+        hiddenChip.setTypeface(style.fontMedium());
+        hiddenChip.setIncludeFontPadding(false);
         hiddenChip.setTextColor(Style.TEXT_MAIN);
         hiddenChip.setFocusable(true);
         hiddenChip.setClickable(true);
         hiddenChip.setPadding(style.dp(16), style.dp(8), style.dp(16), style.dp(8));
-        hiddenChip.setBackgroundDrawable(style.tileCard(Style.ACCENT_OK));
+        hiddenChip.setBackgroundDrawable(style.chipCard(Style.ACCENT_OK));
         hiddenChip.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 host.onHiddenChip();
@@ -126,10 +118,10 @@ public final class HomeScreen {
                 return false;
             }
         });
-        FocusFx.apply(style, hiddenChip, Style.FOCUS_SCALE);
+        FocusFx.applyPill(style, hiddenChip, Style.CHIP_FOCUS_SCALE);
         LinearLayout.LayoutParams hcp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hcp.setMargins(0, 0, style.dp(12), 0);
+        hcp.setMargins(0, style.dp(2), 0, style.dp(2));
         captionRow.addView(hiddenChip, hcp);
 
         root.addView(captionRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

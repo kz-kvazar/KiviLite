@@ -187,7 +187,7 @@ public final class AppGridAdapter extends BaseAdapter {
             ll.setFocusable(true);
             ll.setClickable(true);
             ll.setLongClickable(true);
-            ll.setPadding(style.dp(6), 0, style.dp(6), 0);
+            ll.setPadding(style.dp(12), style.dp(10), style.dp(12), style.dp(10));
             ll.setTag(h);
             ll.setOnClickListener(click);
             ll.setOnLongClickListener(longClick);
@@ -199,16 +199,22 @@ public final class AppGridAdapter extends BaseAdapter {
             }
 
             ImageView img = new ImageView(ctx);
-            img.setLayoutParams(new LinearLayout.LayoutParams(style.dp(96), style.dp(96)));
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setLayoutParams(new LinearLayout.LayoutParams(style.dp(78), style.dp(78)));
             ll.addView(img);
 
             TextView tv = new TextView(ctx);
             tv.setTextColor(Style.TEXT_MAIN);
-            tv.setTextSize(20f);
+            tv.setTextSize(17f);
+            tv.setTypeface(style.fontMedium());
+            tv.setLineSpacing(0f, 1.06f);
             tv.setGravity(Gravity.CENTER);
             tv.setMaxLines(2);
             tv.setEllipsize(TextUtils.TruncateAt.END);
-            ll.addView(tv);
+            LinearLayout.LayoutParams tvp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tvp.setMargins(0, style.dp(8), 0, 0);
+            ll.addView(tv, tvp);
 
             h.box = ll;
             h.img = img;

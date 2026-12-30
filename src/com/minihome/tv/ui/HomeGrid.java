@@ -25,9 +25,9 @@ public final class HomeGrid extends GridView implements RowScroller {
         super(c);
         this.style = style;
         setNumColumns(5);
-        setHorizontalSpacing(style.dp(22));
-        setVerticalSpacing(style.dp(10));
-        setPadding(style.dp(34), style.dp(10), style.dp(34), style.dp(14));
+        setHorizontalSpacing(style.dp(16));
+        setVerticalSpacing(style.dp(14));
+        setPadding(style.dp(36), style.dp(12), style.dp(36), style.dp(16));
         setFocusable(true);
         setClipToPadding(false);
         setClipChildren(false);
@@ -62,7 +62,7 @@ public final class HomeGrid extends GridView implements RowScroller {
         int h = getHeight();
         int padTop = getPaddingTop();
         int gap = getVerticalSpacing();
-        int bottom = style.dp(14);
+        int bottom = style.dp(16);
         if (pitch > 0 && h > 0 && rows > 0) {
             int rowH = pitch - gap;
             int content = padTop + rows * rowH + (rows - 1) * gap + bottom;

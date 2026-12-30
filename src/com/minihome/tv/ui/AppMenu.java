@@ -39,7 +39,7 @@ public final class AppMenu {
     /** Меню одного приложения: только скрыть или вернуть на главный экран. */
     public void showFor(final String pkg, String label, final boolean hid) {
         String[] items = Texts.appMenu(hid);
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle(label)
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
@@ -59,7 +59,7 @@ public final class AppMenu {
         Collections.sort(pkgs);
         final String[] names = new String[pkgs.size()];
         for (int i = 0; i < pkgs.size(); i++) names[i] = labels.labelOf(pkgs.get(i));
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle(Texts.of(Texts.HIDDEN_TITLE))
                 .setItems(names, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
