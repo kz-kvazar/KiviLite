@@ -73,6 +73,7 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
     private String installedSignature;
     private String lastTimeText, lastDateText;
     private int lastNetCode = -1;
+    private int forcedEffect = -1;
 
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("d MMMM, EEEE", Texts.locale());
@@ -94,10 +95,14 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
             WeatherBackground bg = screen == null ? null : screen.background();
             if (bg == null) return;
             tick++;
-            bg.stepParticles(0.066f);
-            if (tick % 4 == 0) bg.nextFrame();
-            else bg.fadeStep();
-            handler.postDelayed(this, 66);
+            if (bg.hasMotion()) {
+                bg.stepMotionFrame(0.033f, tick % 18 == 0, tick % 6 == 0);
+                handler.postDelayed(this, 33);
+            } else {
+                if (tick % 4 == 0) bg.nextFrame();
+                else bg.fadeStep();
+                handler.postDelayed(this, 66);
+            }
         }
     };
 
@@ -124,7 +129,9 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         public void onReceive(Context c, Intent i) {
             if (i != null && "com.minihome.tv.WX".equals(i.getAction())) {
                 int e = i.getIntExtra("e", WeatherEffects.SNOW);
-                if (screen != null) screen.background().setEffect(e);
+                forcedEffect = e;
+                if (screen != null && e >= 0) screen.background().setEffect(e);
+                else if (weather != null) weather.refresh(false);
                 return;
             }
             lastNetCode = -1;
@@ -341,7 +348,7 @@ public class MainActivity extends Activity implements HomeScreen.Host, HomeGrid.
         int code = w == null ? -1 : w.code;
         String text = w == null || !w.hasData() ? "" : (w.temp > 0 ? "+" : "") + w.temp + "\u00B0";
         screen.setWeather(code, text);
-        screen.background().setEffect(WeatherEffects.forCode(code));
+        if (forcedEffect < 0) screen.background().setEffect(WeatherEffects.forCode(code));
     }
 
     // ============ Список приложений ============

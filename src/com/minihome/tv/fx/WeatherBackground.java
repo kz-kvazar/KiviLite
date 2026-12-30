@@ -77,7 +77,10 @@ public final class WeatherBackground extends Drawable {
             }
         }
         WeatherLayer layer = layerOf(effect);
-        if (layer != null) layer.draw(canvas, b);
+        if (layer != null) {
+            if (layer instanceof BackdropAware) ((BackdropAware) layer).setBackdrop(shown);
+            layer.draw(canvas, b);
+        }
     }
 
     public void nextFrame() {
@@ -97,10 +100,32 @@ public final class WeatherBackground extends Drawable {
         invalidateSelf();
     }
 
+    public boolean hasMotion() {
+        return layerOf(effect) != null;
+    }
+
     public void stepParticles(float dt) {
         WeatherLayer layer = layerOf(effect);
         if (layer == null) return;
         layer.step(dt);
+        invalidateSelf();
+    }
+
+    /** Один шаг анимации (и при необходимости смена кадра сияния) со строго одним invalidateSelf(). */
+    public void stepMotionFrame(float dt, boolean stepGlow, boolean stepFade) {
+        if (stepGlow && frames != null) {
+            int next = (frameIdx + 1) % FRAMES;
+            if (next < readyCount) {
+                prevIdx = frameIdx;
+                frameIdx = next;
+                blend = 0f;
+            }
+        } else if (stepFade && blend < 1f) {
+            blend += 1f / 4f;
+            if (blend > 1f) blend = 1f;
+        }
+        WeatherLayer layer = layerOf(effect);
+        if (layer != null) layer.step(dt);
         invalidateSelf();
     }
 
