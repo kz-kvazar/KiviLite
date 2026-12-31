@@ -1,5 +1,38 @@
 # История версий
 
+## 2.0.19 — 2026-12-31
+
+Оптимизация рендеринга, запуска, кэшей и перерисовок UI (без изменения логики, костяка системы и живого фона):
+
+- **Адаптивная частота кадров и полный `release()` (`fx/WeatherLayer`, `fx/DropSurface`, `fx/WeatherBackground`, `fx/SunLayer`, `fx/Precipitation`, `fx/FireworksLayer`)**:
+  - `WeatherLayer.isAnimated()` разделяет статичные слои (`SunLayer`) и анимированные (`Precipitation`, `FireworksLayer`): в ясную погоду и без осадков цикл переходит на спокойный ритм `198 мс` (~5 FPS вместо 30 FPS — в 6× меньше перерисовок) с мгновенным переключением обратно на `33 мс` при смене погоды или включении салюта.
+  - `SunLayer` кэширует `LinearGradient` / `RadialGradient` при изменении размера экрана (0 аллокаций шейдеров в `draw()`).
+  - `WeatherBackground`: предвычислены массивы остановок градиентов, пул фонового рендера `ExecutorService` (`FRAME_EXEC`), `release()` освобождает кадры сияния и спрайты всех слоёв и `holidayOverlay`.
+- **Ускорение дождя, снега и капель на стекле (`fx/GlassDrops`, `fx/Precipitation`)**:
+  - `GlassDrops`: кэширование пикселей уменьшенного кадра фона (`int[] backdropPixels`) вместо `Bitmap.getPixel()` (JNI) на каждую каустику; `Math.sqrt` вместо `Math.hypot` при слиянии; `microDrop` уменьшен 18×18 → 13×13; `release()` освобождает все служебные Bitmap.
+  - `Precipitation`: переход на SoA-массивы и группировка частиц подряд по спрайтам (`(i * GROUPS) / count`) — линейный `draw()` без ветвлений и смены текстур; `release()` освобождает спрайты.
+- **Ускорение запуска, сети и кэшей (`MainActivity`, `Deps`, `data/InstalledAppCatalog`, `data/AppIconCache`, `data/PrefsHiddenApps`, `data/CachedRepository`, `net/AndroidNetStatus`, `net/Http`)**:
+  - Убран системный фон окна (`window.setBackgroundDrawable(null)`) — минус один полноэкранный overdraw-слой на каждом кадре.
+  - `MainActivity`: убрана повторная инициализация на первом `onResume()` после `onCreate()`, переиспользуемые `Runnable` (`fitRowsTask`), устранён двойной `notifyDataSetChanged()` при входе в режим редактирования.
+  - `InstalledAppCatalog`: кэш готового отсортированного списка (инвалидация только по `PACKAGE_ADDED/REMOVED/REPLACED`), без лишних IPC в `PackageManager`.
+  - `AppIconCache`: даунскейл слишком крупных растровых иконок до `78 dp` — меньше RAM и нагрузка на текстурный атлас Mali-450.
+  - `PrefsHiddenApps`: неблокирующий `apply()` вместо `commit()`.
+  - `CachedRepository`: проверка свежести TTL до обращения к `net.online()`.
+  - `AndroidNetStatus`: кэшированный `ConnectivityManager`, чтение `/sys/class/net/eth0/carrier` через `FileInputStream` (1 байт вместо 8 КБ `BufferedReader`).
+  - `Http`: буфер 4 КБ и `StandardCharsets.UTF_8`.
+- **Оптимизация UI-слоя (`ui/AppGridAdapter`, `ui/HeaderBar`, `ui/HomeScreen`, `ui/WeatherIcon`, `ui/NetIcon`, `ui/TileIcon`, `ui/FocusFx`, `core/Style`)**:
+  - Убран `LAYER_TYPE_SOFTWARE` + `setShadowLayer` у `WeatherIcon` и `NetIcon` (устранены софт-буферы и GPU-аплоады); предвычислены `RAY_COS/RAY_SIN` для солнца, путь шестерёнки и `FontMetrics` HDMI кэшируются в `onSizeChanged()`.
+  - Дедупликация обновлений в `HeaderBar`, `HomeScreen` и `AppGridAdapter` (без лишних `setText`/`setTextColor`/`setScale`/`setVisibility`).
+  - `Style`: `LayerDrawable` для плиток и фокуса сокращены с 3 слоёв до 2 (рамка совмещена со слоем тонального блика).
+  - `FocusFx`: общий `PILL_OUTLINE`, переиспользуемые `ViewOutlineProvider` и `OnFocusChangeListener` для ряда плиток.
+- **Замеры на ТВ (`192.168.1.214:5555`, Android 6.0.1, Mali-450)**:
+  - `versionCode=219`, `classes.dex` 98 256 Б, APK 111 226 Б (54 файла, 6 544 строки, 0 циклов пакетов, 0 deprecation), `apksigner verify` OK.
+  - Холодный старт (`am start -S -W`): **1 247 мс → 856–968 мс** (−28…31 %).
+  - Дождь (`e=2`): **Janky frames 5.79 % (7) → 2.46 % (3)**, `p90 15 мс`, `p95 16 мс`, `Missed Vsync: 0`, `Slow UI: 0`.
+  - Ясно/солнце (`e=1`): **120 → 20 кадров / 4 с** (~5 FPS, в 6× меньше перерисовок), `0 % jank`, `p90/p95/p99 8 мс`.
+  - Снег (`e=3`): **0 % jank**, `p90 10 мс`, `p95/p99 11 мс`, `Missed Vsync: 0`.
+  - Память (Heap Size): **13 137 → 12 652 КБ** (−485 КБ).
+
 ## 2.0.18 — 2026-12-31
 
 Новогодний фейерверк 1 января на весь день:

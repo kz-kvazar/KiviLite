@@ -80,6 +80,8 @@ public final class MainActivity extends Activity implements
     private SimpleDateFormat dateFormat;
 
     private boolean editMode;
+    private boolean resumed;
+    private boolean firstResume = true;
     private boolean pkgRegistered;
     private boolean timeRegistered;
     private boolean dbgRegistered;
@@ -93,6 +95,12 @@ public final class MainActivity extends Activity implements
             WeatherBackground bg = screen.background();
             bg.tickAnimation();
             handler.postDelayed(this, bg.tickIntervalMs());
+        }
+    };
+
+    private final Runnable fitRowsTask = new Runnable() {
+        public void run() {
+            grid.fitRows();
         }
     };
 
@@ -147,10 +155,12 @@ public final class MainActivity extends Activity implements
                         Weather w = weatherRepo.current();
                         bg.setEffect(w == null ? WeatherEffects.PLAIN : WeatherEffects.forCode(w.code));
                     }
+                    rescheduleBgTick();
                 }
                 if (i.hasExtra("fw")) {
                     forcedFireworks = i.getIntExtra("fw", -1);
                     updateHolidayEffects();
+                    rescheduleBgTick();
                 }
             } else if (ACTION_NET_REFRESH.equals(act)) {
                 updateNet();
@@ -170,6 +180,8 @@ public final class MainActivity extends Activity implements
             w.setNavigationBarColor(Color.TRANSPARENT);
             w.setStatusBarColor(Color.TRANSPARENT);
         }
+        // Убираем системный фон окна: корневой View рисует WeatherBackground на весь экран (минус 1 overdraw-слой).
+        w.setBackgroundDrawable(null);
 
         resetClockFormats();
 
@@ -231,6 +243,7 @@ public final class MainActivity extends Activity implements
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (!timeRegistered) {
             IntentFilter tf = new IntentFilter();
             tf.addAction(Intent.ACTION_TIME_TICK);
@@ -240,16 +253,24 @@ public final class MainActivity extends Activity implements
             registerReceiver(timeReceiver, tf);
             timeRegistered = true;
         }
-        resetClockFormats();
-        updateClock();
-        updateHolidayEffects();
-        updateNet();
-        loadApps();
+        if (firstResume) {
+            firstResume = false;
+        } else {
+            updateClock();
+            updateHolidayEffects();
+            updateNet();
+            loadApps();
+        }
         weatherRepo.refresh(false);
         ratesRepo.refresh(false);
+        rescheduleBgTick();
+        screen.ensureFocus(apps.size());
+    }
+
+    private void rescheduleBgTick() {
+        if (!resumed || screen == null) return;
         handler.removeCallbacks(bgTick);
         handler.postDelayed(bgTick, screen.background().tickIntervalMs());
-        screen.ensureFocus(apps.size());
     }
 
     @Override
@@ -269,6 +290,7 @@ public final class MainActivity extends Activity implements
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         if (timeRegistered) {
             try { unregisterReceiver(timeReceiver); } catch (Throwable ignored) {}
             timeRegistered = false;
@@ -382,12 +404,18 @@ public final class MainActivity extends Activity implements
     private void showWeather(Weather w) {
         if (w == null) {
             screen.setWeather(-1, "");
-            if (forcedEffect < 0) screen.background().setEffect(WeatherEffects.PLAIN);
+            if (forcedEffect < 0) {
+                screen.background().setEffect(WeatherEffects.PLAIN);
+                rescheduleBgTick();
+            }
             return;
         }
         String t = (w.temp > 0 ? "+" : "") + w.temp + "°";
         screen.setWeather(w.code, t);
-        if (forcedEffect < 0) screen.background().setEffect(WeatherEffects.forCode(w.code));
+        if (forcedEffect < 0) {
+            screen.background().setEffect(WeatherEffects.forCode(w.code));
+            rescheduleBgTick();
+        }
     }
 
     private void showRates(Rates r) {
@@ -423,18 +451,15 @@ public final class MainActivity extends Activity implements
         apps.addAll(visible);
         screen.setHiddenCount(hidden.size());
         adapter.notifyDataSetChanged();
-        grid.post(new Runnable() {
-            public void run() {
-                grid.fitRows();
-            }
-        });
+        grid.removeCallbacks(fitRowsTask);
+        grid.post(fitRowsTask);
     }
 
     private void setEditMode(boolean on) {
         if (editMode == on) return;
         editMode = on;
         screen.setEditMode(on);
-        adapter.setEditable(on);
+        adapter.setEditable(on, false);
         lastSignature = null;
         loadApps();
         screen.ensureFocus(apps.size());
@@ -456,6 +481,7 @@ public final class MainActivity extends Activity implements
                     : WeatherEffects.forCode(w.code);
             screen.background().setEffect(eff);
         }
+        rescheduleBgTick();
     }
 
     private void updateNet() {

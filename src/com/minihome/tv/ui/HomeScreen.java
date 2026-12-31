@@ -38,6 +38,16 @@ public final class HomeScreen {
     private final HeaderBar header;
     private final TileIcon[] tiles;
     private View firstTile;
+    private int lastHiddenCount = -1;
+    private Boolean lastEditMode;
+    private int pendingAppCount;
+    private final Runnable ensureFocusTask = new Runnable() {
+        public void run() {
+            if (hasUsefulFocus()) return;
+            if (pendingAppCount > 0) grid.focusPosition(0, pendingAppCount);
+            else if (firstTile != null) firstTile.requestFocus();
+        }
+    };
 
     public HomeScreen(Context c, Style style, WeatherBackground bg, final Host host) {
         root = new LinearLayout(c);
@@ -69,6 +79,9 @@ public final class HomeScreen {
                 return false;
             }
         };
+        android.view.ViewOutlineProvider tileOutline = android.os.Build.VERSION.SDK_INT >= 21
+                ? FocusFx.roundOutline(style) : null;
+        View.OnFocusChangeListener tileFocus = FocusFx.listener(style, Style.FOCUS_SCALE);
         for (int i = 0; i < Sources.TILES.length; i++) {
             final int idx = i;
             final int accent = Color.parseColor("#" + Sources.TILES[i][2]);
@@ -89,7 +102,7 @@ public final class HomeScreen {
                 }
             });
             tile.setOnKeyListener(numpadOk);
-            FocusFx.apply(style, tile, Style.FOCUS_SCALE);
+            FocusFx.apply(tileOutline, tileFocus, tile);
             tileRow.addView(tile);
         }
         // Явная горизонтальная цепочка фокуса для предсказуемой D-pad навигации
@@ -205,11 +218,15 @@ public final class HomeScreen {
     }
 
     public void setEditMode(boolean on) {
+        if (lastEditMode != null && lastEditMode.booleanValue() == on) return;
+        lastEditMode = Boolean.valueOf(on);
         captionView.setText(on ? Texts.of(Texts.HINT) : "");
         captionView.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
     public void setHiddenCount(int n) {
+        if (n == lastHiddenCount) return;
+        lastHiddenCount = n;
         if (n <= 0) {
             hiddenChip.setVisibility(View.GONE);
         } else {
@@ -226,6 +243,8 @@ public final class HomeScreen {
             tiles[i].setContentDescription(Sources.label(Sources.TILES[i]));
             tiles[i].invalidate();
         }
+        lastEditMode = null;
+        lastHiddenCount = -1;
         setEditMode(editMode);
         setHiddenCount(hiddenCount);
     }
@@ -233,13 +252,9 @@ public final class HomeScreen {
     /** Гарантирует видимый фокус на карточках или верхнем ряду после обновления сетки. */
     public void ensureFocus(final int appCount) {
         if (hasUsefulFocus()) return;
-        root.post(new Runnable() {
-            public void run() {
-                if (hasUsefulFocus()) return;
-                if (appCount > 0) grid.focusPosition(0, appCount);
-                else if (firstTile != null) firstTile.requestFocus();
-            }
-        });
+        pendingAppCount = appCount;
+        root.removeCallbacks(ensureFocusTask);
+        root.post(ensureFocusTask);
     }
 
     public boolean hasUsefulFocus() {

@@ -13,7 +13,8 @@ public final class NetIcon extends IconView {
 
     NetIcon(Context c) {
         super(c);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
     }
 
     public void set(int k) {
@@ -27,9 +28,6 @@ public final class NetIcon extends IconView {
     protected void onDraw(Canvas cv) {
         float w = getWidth(), h = getHeight();
         Paint p = paint;
-        p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeJoin(Paint.Join.ROUND);
-        p.setShadowLayer(dp(2.5f), 0, 0, 0xE6000000);
         cv.scale(0.86f, 0.86f, w * 0.5f, h * 0.5f);
 
         if (kind == 2) {

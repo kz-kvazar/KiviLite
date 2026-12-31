@@ -10,6 +10,9 @@ import android.graphics.Rect;
  */
 public interface WeatherLayer {
 
+    /** Есть ли у слоя собственная анимация (30 FPS) или он статичен поверх сияния. */
+    boolean isAnimated();
+
     /** Сброс состояния: частицы рассыпаются заново при следующем шаге. */
     void reset();
 
@@ -18,4 +21,7 @@ public interface WeatherLayer {
 
     /** Отрисовка слоя поверх кадра. */
     void draw(Canvas canvas, Rect bounds);
+
+    /** Освобождение Bitmap-спрайтов при уничтожении экрана. */
+    void release();
 }

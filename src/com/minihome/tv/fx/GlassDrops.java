@@ -76,16 +76,55 @@ public final class GlassDrops implements DropSurface, BackdropAware {
     private int microHead;
     private int screenW = 1920, screenH = 1080;
     private Bitmap backdrop;
+    private Bitmap cachedBackdrop;
+    private int[] backdropPixels;
+    private int backdropW, backdropH;
 
     private final Bitmap[] runDrops = new Bitmap[3];
     private final Bitmap[] beadDrops = new Bitmap[2];
-    private Bitmap microDrop;                                 // лёгкий 18x18 спрайт для росы (L1 кэш GPU)
+    private Bitmap microDrop;                                 // лёгкий 13x13 спрайт для росы (L1 кэш GPU)
     private Bitmap causticMask;                               // ALPHA_8 — мягкая цветная каустика снизу
     private Bitmap wetStreakBmp;                              // ARGB_8888 — бесшовная текстура для drawBitmapMesh
 
     @Override
     public void setBackdrop(Bitmap backdrop) {
         this.backdrop = backdrop;
+        if (backdrop == null || backdrop == cachedBackdrop || backdrop.isRecycled()) return;
+        int bw = backdrop.getWidth(), bh = backdrop.getHeight();
+        if (bw <= 1 || bh <= 1) return;
+        int need = bw * bh;
+        if (backdropPixels == null || backdropPixels.length < need) {
+            backdropPixels = new int[need];
+        }
+        backdrop.getPixels(backdropPixels, 0, bw, 0, 0, bw, bh);
+        backdropW = bw;
+        backdropH = bh;
+        cachedBackdrop = backdrop;
+    }
+
+    @Override
+    public void release() {
+        cachedBackdrop = null;
+        backdrop = null;
+        backdropPixels = null;
+        backdropW = 0;
+        backdropH = 0;
+        recycleAll(runDrops);
+        recycleAll(beadDrops);
+        microDrop = recycleOne(microDrop);
+        causticMask = recycleOne(causticMask);
+        wetStreakBmp = recycleOne(wetStreakBmp);
+    }
+
+    private static void recycleAll(Bitmap[] arr) {
+        for (int i = 0; i < arr.length; i++) {
+            arr[i] = recycleOne(arr[i]);
+        }
+    }
+
+    private static Bitmap recycleOne(Bitmap bm) {
+        if (bm != null && !bm.isRecycled()) bm.recycle();
+        return null;
     }
 
     @Override
@@ -241,7 +280,8 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             if (dy < -6f || dy > r) continue;
             float dx = tx[k] - x;
             if (dx * dx + dy * dy <= r2) {
-                float merged = (float) Math.hypot(tscale[i], tscale[k] * 0.50f);
+                float a = tscale[i], b = tscale[k] * 0.50f;
+                float merged = (float) Math.sqrt(a * a + b * b);
                 tscale[i] = Math.min(1.50f, merged);
                 tvyBase[i] = Math.min(125f, tvyBase[i] + 20f);
                 tvyCur[i] = Math.max(tvyCur[i], tvyBase[i] * 0.9f);
@@ -389,15 +429,16 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         }
     }
 
-    /** Берёт цвет фона сияния и усиливает его насыщенность для реальной цветной каустики (0 аллокаций). */
+    /** Берёт цвет фона сияния из кэшированного int[]-буфера (0 JNI-вызовов в draw() и 0 аллокаций). */
     private int sampleRefractedColor(float sx, float sy) {
-        Bitmap bm = backdrop;
-        if (bm == null) return 0xFF8CD8FF;
-        int bw = bm.getWidth(), bh = bm.getHeight();
-        if (bw <= 1 || bh <= 1) return 0xFF8CD8FF;
-        int bx = Math.max(0, Math.min(bw - 1, (int) (sx * bw / Math.max(1, screenW))));
-        int by = Math.max(0, Math.min(bh - 1, (int) (sy * bh / Math.max(1, screenH))));
-        int c = bm.getPixel(bx, by);
+        int[] px = backdropPixels;
+        int bw = backdropW, bh = backdropH;
+        if (px == null || bw <= 1 || bh <= 1) return 0xFF8CD8FF;
+        int bx = (int) (sx * bw / Math.max(1, screenW));
+        int by = (int) (sy * bh / Math.max(1, screenH));
+        if (bx < 0) bx = 0; else if (bx >= bw) bx = bw - 1;
+        if (by < 0) by = 0; else if (by >= bh) by = bh - 1;
+        int c = px[by * bw + bx];
         int r = (c >> 16) & 0xFF;
         int g = (c >> 8) & 0xFF;
         int b = c & 0xFF;

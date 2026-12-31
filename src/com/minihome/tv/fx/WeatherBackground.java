@@ -30,7 +30,20 @@ public final class WeatherBackground extends Drawable {
     private static final int FRAMES = 20;
     private static final int SCALE = 8;
     private static final long MOTION_INTERVAL_MS = 33L;
-    private static final long IDLE_INTERVAL_MS = 66L;
+    /** 198 мс в покое: сохраняет ритм 594 мс/кадр и 198 мс/фейд, но в 3× реже будит Looper. */
+    private static final long IDLE_INTERVAL_MS = 198L;
+
+    private static final int[] DIM_COLORS = {
+            0x00000000, 0x100A1024, 0x260C1430, 0x440C1430, 0x620E1630, 0x7A0E1630
+    };
+    private static final float[] DIM_STOPS = {0f, 0.25f, 0.48f, 0.68f, 0.88f, 1f};
+    private static final int[] VIGNETTE_COLORS = {0x00000000, 0x00000000, 0x380C1430};
+    private static final float[] VIGNETTE_STOPS = {0f, 0.62f, 1f};
+    private static final float[] CURTAIN_SIDE_STOPS = {0f, 0.32f, 0.68f, 1f};
+    private static final int[] CURTAIN_FADE_COLORS = {
+            0xFFFFFFFF, 0xFFFFFFFF, 0xA0FFFFFF, 0x28FFFFFF, 0x00FFFFFF
+    };
+    private static final float[] CURTAIN_FADE_STOPS = {0f, 0.30f, 0.62f, 0.86f, 1f};
 
     private static final ExecutorService FRAME_EXEC = Executors.newSingleThreadExecutor(new ThreadFactory() {
         @Override
@@ -46,6 +59,7 @@ public final class WeatherBackground extends Drawable {
     private final int bgTop;
     private final int bgBottom;
     private final WeatherLayer[] layers;
+    private final BackdropAware[] backdropTargets;
     private final WeatherLayer holidayOverlay;
     /** Paint только для UI-потока (draw). */
     private final Paint drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
@@ -69,6 +83,12 @@ public final class WeatherBackground extends Drawable {
         this.bgTop = bgTop;
         this.bgBottom = bgBottom;
         this.layers = layers;
+        this.backdropTargets = new BackdropAware[layers.length];
+        for (int i = 0; i < layers.length; i++) {
+            if (layers[i] instanceof BackdropAware) {
+                this.backdropTargets[i] = (BackdropAware) layers[i];
+            }
+        }
         this.holidayOverlay = holidayOverlay;
     }
 
@@ -109,7 +129,8 @@ public final class WeatherBackground extends Drawable {
         }
         WeatherLayer layer = layerOf(effect);
         if (layer != null) {
-            if (layer instanceof BackdropAware) ((BackdropAware) layer).setBackdrop(shown);
+            BackdropAware target = backdropTargets[effect];
+            if (target != null) target.setBackdrop(shown);
             layer.draw(canvas, b);
         }
         if (holidayActive && holidayOverlay != null) {
@@ -118,10 +139,12 @@ public final class WeatherBackground extends Drawable {
     }
 
     public boolean hasMotion() {
-        return layerOf(effect) != null || (holidayActive && holidayOverlay != null);
+        WeatherLayer layer = layerOf(effect);
+        return (layer != null && layer.isAnimated())
+                || (holidayActive && holidayOverlay != null && holidayOverlay.isAnimated());
     }
 
-    /** Интервал следующего кадра: 30 FPS при осадках, 15 FPS для спокойного сияния. */
+    /** Интервал следующего кадра: 30 FPS при движущихся слоях, ~5 FPS (198 мс) в покое. */
     public long tickIntervalMs() {
         return hasMotion() ? MOTION_INTERVAL_MS : IDLE_INTERVAL_MS;
     }
@@ -134,9 +157,9 @@ public final class WeatherBackground extends Drawable {
         animTick++;
         if (hasMotion()) {
             stepMotionFrame(MOTION_INTERVAL_MS / 1000f, animTick % 18 == 0, animTick % 6 == 0);
-        } else if (animTick % 9 == 0) {
-            nextFrame();
         } else if (animTick % 3 == 0) {
+            nextFrame();
+        } else {
             fadeStep();
         }
     }
@@ -192,7 +215,7 @@ public final class WeatherBackground extends Drawable {
         invalidateSelf();
     }
 
-    /** Освобождает кэшированные кадры сияния при закрытии Activity. */
+    /** Освобождает кэшированные кадры сияния и спрайты всех слоёв при закрытии Activity. */
     public void release() {
         Bitmap[] old = frames;
         frames = null;
@@ -204,6 +227,10 @@ public final class WeatherBackground extends Drawable {
                 }
             }
         }
+        for (int i = 0; i < layers.length; i++) {
+            if (layers[i] != null) layers[i].release();
+        }
+        if (holidayOverlay != null) holidayOverlay.release();
     }
 
     private void buildFrames(final int w, final int h) {
@@ -277,13 +304,12 @@ public final class WeatherBackground extends Drawable {
         p.setShader(null);
 
         p.setShader(new LinearGradient(0, b.top, 0, b.bottom,
-                new int[]{0x00000000, 0x100A1024, 0x260C1430, 0x440C1430, 0x620E1630, 0x7A0E1630},
-                new float[]{0f, 0.25f, 0.48f, 0.68f, 0.88f, 1f}, Shader.TileMode.CLAMP));
+                DIM_COLORS, DIM_STOPS, Shader.TileMode.CLAMP));
         canvas.drawRect(b, p);
         p.setShader(null);
 
         p.setShader(new RadialGradient(w * 0.5f, h * 0.5f, Math.max(w, h) * 0.76f,
-                new int[]{0x00000000, 0x00000000, 0x380C1430}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+                VIGNETTE_COLORS, VIGNETTE_STOPS, Shader.TileMode.CLAMP));
         canvas.drawRect(b, p);
         p.setShader(null);
     }
@@ -313,10 +339,9 @@ public final class WeatherBackground extends Drawable {
         path.close();
 
         Shader side = new LinearGradient(cx - hw, 0, cx + hw, 0,
-                new int[]{0x00000000, c, c, 0x00000000}, new float[]{0f, 0.32f, 0.68f, 1f}, Shader.TileMode.CLAMP);
+                new int[]{0x00000000, c, c, 0x00000000}, CURTAIN_SIDE_STOPS, Shader.TileMode.CLAMP);
         Shader fadeOut = new LinearGradient(0, b.top, 0, bot,
-                new int[]{0xFFFFFFFF, 0xFFFFFFFF, 0xA0FFFFFF, 0x28FFFFFF, 0x00FFFFFF},
-                new float[]{0f, 0.30f, 0.62f, 0.86f, 1f}, Shader.TileMode.CLAMP);
+                CURTAIN_FADE_COLORS, CURTAIN_FADE_STOPS, Shader.TileMode.CLAMP);
         p.setShader(new ComposeShader(side, fadeOut, PorterDuff.Mode.DST_IN));
         canvas.drawPath(path, p);
         p.setShader(null);

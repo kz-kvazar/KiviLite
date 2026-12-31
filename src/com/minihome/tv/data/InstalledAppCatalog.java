@@ -27,6 +27,7 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
     private final HashSet<String> skip = new HashSet<String>();
     private final HashMap<String, String> labels = new HashMap<String, String>();
     private final HashMap<String, String> lowerNames = new HashMap<String, String>();
+    private List<AppEntry> cachedList;
     private final Comparator<AppEntry> byName = new Comparator<AppEntry>() {
         public int compare(AppEntry a, AppEntry b) {
             String la = lowerNames.get(a.pkg);
@@ -46,8 +47,9 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
 
     @Override
     public List<AppEntry> list() {
-        List<AppEntry> out = new ArrayList<AppEntry>();
-        HashSet<String> present = new HashSet<String>();
+        if (cachedList != null) return cachedList;
+        List<AppEntry> out = new ArrayList<AppEntry>(32);
+        HashSet<String> present = new HashSet<String>(48);
         String self = ctx.getPackageName();
 
         // 1. Сначала Android TV активности (CATEGORY_LEANBACK_LAUNCHER) — в приоритете на ТВ
@@ -58,7 +60,8 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
         Collections.sort(out, byName);
         labels.keySet().retainAll(present);
         lowerNames.keySet().retainAll(present);
-        return out;
+        cachedList = Collections.unmodifiableList(out);
+        return cachedList;
     }
 
     private void collect(String category, boolean leanback, String self,
@@ -79,6 +82,7 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
 
     @Override
     public void invalidate(String pkg) {
+        cachedList = null;
         if (pkg == null) {
             labels.clear();
             lowerNames.clear();

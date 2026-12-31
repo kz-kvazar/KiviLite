@@ -12,11 +12,51 @@ public final class TileIcon extends IconView {
 
     private final int kind;
     private final int accent;
+    private float hdmiBaselineOffset;
+    private boolean gearReady;
 
     TileIcon(Context c, int kind, int accent) {
         super(c);
         this.kind = kind;
         this.accent = accent;
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w <= 0 || h <= 0) return;
+        if (kind == 1) {
+            paint.setTextSize(h * 0.34f);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            hdmiBaselineOffset = -(fm.ascent + fm.descent) / 2f;
+            paint.setTypeface(Typeface.DEFAULT);
+        } else if (kind == 2) {
+            buildGearPath(w, h);
+        }
+    }
+
+    private void buildGearPath(float w, float h) {
+        float cx = w * 0.5f, cy = h * 0.5f;
+        float m = Math.min(w, h);
+        int teeth = 8;
+        float rTip = m * 0.46f, rRoot = m * 0.33f;
+        float step = (float) (Math.PI * 2 / teeth), flank = step * 0.19f;
+        path.reset();
+        for (int i = 0; i < teeth; i++) {
+            float a = i * step;
+            float v1 = a - step * 0.30f, t1 = a - flank, t2 = a + flank, v2 = a + step * 0.30f;
+            float x1 = cx + (float) Math.cos(v1) * rRoot, y1 = cy + (float) Math.sin(v1) * rRoot;
+            float x2 = cx + (float) Math.cos(t1) * rTip, y2 = cy + (float) Math.sin(t1) * rTip;
+            float x3 = cx + (float) Math.cos(t2) * rTip, y3 = cy + (float) Math.sin(t2) * rTip;
+            float x4 = cx + (float) Math.cos(v2) * rRoot, y4 = cy + (float) Math.sin(v2) * rRoot;
+            if (i == 0) path.moveTo(x1, y1); else path.lineTo(x1, y1);
+            path.lineTo(x2, y2); path.lineTo(x3, y3); path.lineTo(x4, y4);
+        }
+        path.close();
+        gearReady = true;
     }
 
     @Override
@@ -26,8 +66,6 @@ public final class TileIcon extends IconView {
         float m = Math.min(w, h);
         int light = 0xFFEAF2FB;
         paint.setStyle(Paint.Style.FILL);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeJoin(Paint.Join.ROUND);
 
         switch (kind) {
             case 0:
@@ -45,29 +83,14 @@ public final class TileIcon extends IconView {
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(h * 0.34f);
                 paint.setTypeface(Typeface.DEFAULT_BOLD);
-                Paint.FontMetrics fm = paint.getFontMetrics();
-                canvas.drawText("HDMI", cx, cy - (fm.ascent + fm.descent) / 2f, paint);
+                canvas.drawText("HDMI", cx, cy + hdmiBaselineOffset, paint);
                 paint.setTextAlign(Paint.Align.LEFT);
                 paint.setTypeface(Typeface.DEFAULT);
                 break;
             }
 
             case 2: {
-                int teeth = 8;
-                float rTip = m * 0.46f, rRoot = m * 0.33f;
-                float step = (float) (Math.PI * 2 / teeth), flank = step * 0.19f;
-                path.reset();
-                for (int i = 0; i < teeth; i++) {
-                    float a = i * step;
-                    float v1 = a - step * 0.30f, t1 = a - flank, t2 = a + flank, v2 = a + step * 0.30f;
-                    float x1 = cx + (float) Math.cos(v1) * rRoot, y1 = cy + (float) Math.sin(v1) * rRoot;
-                    float x2 = cx + (float) Math.cos(t1) * rTip, y2 = cy + (float) Math.sin(t1) * rTip;
-                    float x3 = cx + (float) Math.cos(t2) * rTip, y3 = cy + (float) Math.sin(t2) * rTip;
-                    float x4 = cx + (float) Math.cos(v2) * rRoot, y4 = cy + (float) Math.sin(v2) * rRoot;
-                    if (i == 0) path.moveTo(x1, y1); else path.lineTo(x1, y1);
-                    path.lineTo(x2, y2); path.lineTo(x3, y3); path.lineTo(x4, y4);
-                }
-                path.close();
+                if (!gearReady) buildGearPath(w, h);
                 paint.setColor(accent);
                 canvas.drawPath(path, paint);
                 paint.setColor(light);

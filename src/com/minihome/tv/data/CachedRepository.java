@@ -58,10 +58,11 @@ public abstract class CachedRepository<T> {
     }
 
     public final void refresh(boolean force) {
-        if (loading || !net.online()) return;
+        if (loading) return;
         T cur = current;
         long now = System.currentTimeMillis();
         if (!force && cur != null && now - stamp(cur) < ttlMs) return;
+        if (!net.online()) return;
         loading = true;
         final T prev = cur;
         IO.execute(new Runnable() {

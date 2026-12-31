@@ -56,6 +56,6 @@ public final class PrefsHiddenApps implements HiddenApps {
     }
 
     private void save() {
-        prefs.edit().putStringSet(KEY, new HashSet<String>(hidden)).commit();
+        prefs.edit().putStringSet(KEY, new HashSet<String>(hidden)).apply();
     }
 }

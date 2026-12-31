@@ -55,7 +55,7 @@ final class Deps {
         InstalledAppCatalog installed = new InstalledAppCatalog(app, Sources.SKIP);
         catalog = installed;
         labels = installed;
-        icons = new AppIconCache(app);
+        icons = new AppIconCache(app, style.dp(78));
         hidden = new PrefsHiddenApps(app);
         launcher = new TvAppLauncher(app);
         weather = new WeatherRepository(app, new OpenMeteoSource(http), net);

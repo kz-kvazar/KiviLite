@@ -26,6 +26,9 @@ public final class HeaderBar {
     private final WeatherIcon weatherIcon;
     private final NetIcon netView;
     private final TextView[] rateViews = new TextView[4];
+    private final String[] lastRates = new String[4];
+    private String lastTime, lastDate, lastWeatherText;
+    private int lastNetKind = -1;
 
     public HeaderBar(Context c, Style style) {
         bar = new LinearLayout(c);
@@ -150,26 +153,47 @@ public final class HeaderBar {
 
     public void setWeather(int code, String text) {
         weatherIcon.setCode(code);
-        weatherView.setText(text);
-        weatherPill.setContentDescription(Texts.of(Texts.DESC_WEATHER) + " " + text);
+        String t = text == null ? "" : text;
+        if (!t.equals(lastWeatherText)) {
+            lastWeatherText = t;
+            weatherView.setText(t);
+            weatherPill.setContentDescription(Texts.of(Texts.DESC_WEATHER) + " " + t);
+        }
     }
 
     public void setRates(String usd, String eur, String btc, String eth) {
-        rateViews[0].setText(usd == null ? "" : usd);
-        rateViews[1].setText(eur == null ? "" : eur);
-        rateViews[2].setText(btc == null ? "" : btc);
-        rateViews[3].setText(eth == null ? "" : eth);
+        setRate(0, usd);
+        setRate(1, eur);
+        setRate(2, btc);
+        setRate(3, eth);
+    }
+
+    private void setRate(int idx, String val) {
+        String s = val == null ? "" : val;
+        if (!s.equals(lastRates[idx])) {
+            lastRates[idx] = s;
+            rateViews[idx].setText(s);
+        }
     }
 
     public void setClock(String time, String date) {
-        clockView.setText(time);
-        dateView.setText(date);
+        if (time != null && !time.equals(lastTime)) {
+            lastTime = time;
+            clockView.setText(time);
+        }
+        if (date != null && !date.equals(lastDate)) {
+            lastDate = date;
+            dateView.setText(date);
+        }
     }
 
     public void setNetKind(int kind) {
         netView.set(kind);
-        String[] desc = kind == NetStatus.ETHERNET ? Texts.DESC_NET_ETH
-                : (kind == NetStatus.WIFI ? Texts.DESC_NET_WIFI : Texts.DESC_NET_NONE);
-        netChip.setContentDescription(Texts.of(desc));
+        if (lastNetKind != kind) {
+            lastNetKind = kind;
+            String[] desc = kind == NetStatus.ETHERNET ? Texts.DESC_NET_ETH
+                    : (kind == NetStatus.WIFI ? Texts.DESC_NET_WIFI : Texts.DESC_NET_NONE);
+            netChip.setContentDescription(Texts.of(desc));
+        }
     }
 }

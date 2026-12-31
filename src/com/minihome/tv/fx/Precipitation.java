@@ -83,7 +83,8 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         @Override
         void scatter(Random rnd, int[] group, float[] size, float[] speed, float[] drift, float[] freq) {
             for (int i = 0; i < count; i++) {
-                group[i] = i % GROUPS;
+                // Группируем подряд по группам (0..2) для прямого линейного прохода в draw() без ветвлений.
+                group[i] = (i * GROUPS) / count;
                 size[i] = 15f + rnd.nextFloat() * 12f;
                 speed[i] = 34f + rnd.nextFloat() * 46f;
                 drift[i] = 10f + rnd.nextFloat() * 18f;
@@ -221,6 +222,9 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
     private final int[] group;
     private final float[] px, py, speed, size, drift, freq;
     private final float[] hitY;
+    private final int[] drawW, drawH, drawAlpha;
+    private final int[] groupStart = new int[GROUPS];
+    private final int[] groupEnd = new int[GROUPS];
     private boolean seeded;
     private int seedW = -1, seedH = -1;
     private float ptime;
@@ -237,6 +241,26 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         this.drift = new float[count];
         this.freq = new float[count];
         this.hitY = new float[count];
+        this.drawW = new int[count];
+        this.drawH = new int[count];
+        this.drawAlpha = new int[count];
+    }
+
+    @Override
+    public boolean isAnimated() {
+        return true;
+    }
+
+    @Override
+    public void release() {
+        for (int g = 0; g < GROUPS; g++) {
+            if (sprites[g] != null && !sprites[g].isRecycled()) {
+                sprites[g].recycle();
+            }
+            sprites[g] = null;
+        }
+        if (surface != null) surface.release();
+        seeded = false;
     }
 
     @Override
@@ -309,20 +333,11 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         paint.setFilterBitmap(true);
         for (int g = 0; g < GROUPS; g++) {
             Bitmap bm = sprites[g];
-            for (int i = 0; i < count; i++) {
-                if (group[i] != g) continue;
-                int s = style.drawSize(g, size[i]);
-                float sc = style.spriteScale(size[i]);
-                int dw, dh;
-                if (s > 0) {
-                    dw = dh = s;
-                } else {
-                    dw = Math.round(bm.getWidth() * sc);
-                    dh = Math.round(bm.getHeight() * sc);
-                }
-                paint.setAlpha(style.alphaOf(g, size[i]));
+            int end = groupEnd[g];
+            for (int i = groupStart[g]; i < end; i++) {
+                paint.setAlpha(drawAlpha[i]);
                 int x = (int) px[i], y = (int) py[i];
-                dst.set(x, y, x + dw, y + dh);
+                dst.set(x, y, x + drawW[i], y + drawH[i]);
                 canvas.drawBitmap(bm, null, dst, paint);
             }
         }
@@ -340,10 +355,28 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         ptime = 0f;
         buildSprites();
         style.scatter(rnd, group, size, speed, drift, freq);
+        for (int g = 0; g < GROUPS; g++) {
+            groupStart[g] = count;
+            groupEnd[g] = 0;
+        }
         for (int i = 0; i < count; i++) {
             px[i] = rnd.nextFloat() * (w + 240f);
             py[i] = rnd.nextFloat() * (h + 260f) - 260f;
-            hitY[i] = pickHitY(group[i], h);
+            int g = group[i];
+            hitY[i] = pickHitY(g, h);
+            if (i < groupStart[g]) groupStart[g] = i;
+            if (i + 1 > groupEnd[g]) groupEnd[g] = i + 1;
+            int s = style.drawSize(g, size[i]);
+            if (s > 0) {
+                drawW[i] = s;
+                drawH[i] = s;
+            } else {
+                Bitmap bm = sprites[g];
+                float sc = style.spriteScale(size[i]);
+                drawW[i] = bm == null ? 0 : Math.round(bm.getWidth() * sc);
+                drawH[i] = bm == null ? 0 : Math.round(bm.getHeight() * sc);
+            }
+            drawAlpha[i] = style.alphaOf(g, size[i]);
         }
     }
 

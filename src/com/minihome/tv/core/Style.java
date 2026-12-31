@@ -120,14 +120,9 @@ public final class Style {
                 new int[]{tintTop, tintBot});
         tint.setShape(GradientDrawable.RECTANGLE);
         tint.setCornerRadius(r);
+        tint.setStroke(Math.max(1, dp(1f)), CARD_BORDER);
 
-        GradientDrawable rim = new GradientDrawable();
-        rim.setShape(GradientDrawable.RECTANGLE);
-        rim.setCornerRadius(r);
-        rim.setColor(0x00000000);
-        rim.setStroke(Math.max(1, dp(1f)), CARD_BORDER);
-
-        return new LayerDrawable(new Drawable[]{base, tint, rim});
+        return new LayerDrawable(new Drawable[]{base, tint});
     }
 
     /** MD3 Assist/Filter Chip (капсула «Приховані: N»). */
@@ -195,19 +190,13 @@ public final class Style {
         body.setShape(GradientDrawable.RECTANGLE);
         body.setCornerRadius(r);
 
-        // Мягкий MD3 tonal elevation highlight сверху (без агрессивных белых пятен).
+        // Мягкий MD3 tonal elevation highlight сверху + чёткое кольцо фокуса MD3 TV на одном слое.
         GradientDrawable topSheen = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x1FFFFFFF, 0x00FFFFFF});
         topSheen.setShape(GradientDrawable.RECTANGLE);
         topSheen.setCornerRadius(r);
+        topSheen.setStroke(Math.max(2, dp(ringDp)), FOCUS_RING);
 
-        // Чёткое благородное кольцо фокуса MD3 TV.
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.RECTANGLE);
-        ring.setCornerRadius(r);
-        ring.setColor(0x00000000);
-        ring.setStroke(Math.max(2, dp(ringDp)), FOCUS_RING);
-
-        return new LayerDrawable(new Drawable[]{body, topSheen, ring});
+        return new LayerDrawable(new Drawable[]{body, topSheen});
     }
 }

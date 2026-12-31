@@ -42,6 +42,9 @@ public final class AppGridAdapter extends BaseAdapter {
         int position;
         String pkg;
         String label;
+        String shownText;
+        int shownColor;
+        float lastScale;
         int boundVersion;
         boolean bgEdit;
         boolean bgHidden;
@@ -143,8 +146,12 @@ public final class AppGridAdapter extends BaseAdapter {
     }
 
     public void setEditable(boolean e) {
+        setEditable(e, true);
+    }
+
+    public void setEditable(boolean e, boolean notify) {
         editable = e;
-        notifyDataSetChanged();
+        if (notify) notifyDataSetChanged();
     }
 
     /** Принудительно перепривязывает значки и подписи (например, после ACTION_PACKAGE_REPLACED). */
@@ -229,8 +236,11 @@ public final class AppGridAdapter extends BaseAdapter {
             h.box.setPivotY(h.box.getHeight() / 2f);
         }
         float k = h.box.isFocused() ? Style.GRID_FOCUS_SCALE : 1f;
-        h.box.setScaleX(k);
-        h.box.setScaleY(k);
+        if (h.lastScale != k) {
+            h.box.setScaleX(k);
+            h.box.setScaleY(k);
+            h.lastScale = k;
+        }
 
         AppEntry e = apps.get(position);
         if (!e.pkg.equals(h.pkg) || !e.label.equals(h.label) || h.boundVersion != cacheVersion) {
@@ -243,8 +253,16 @@ public final class AppGridAdapter extends BaseAdapter {
         }
         if (editable) {
             boolean hid = host.isHidden(e.pkg);
-            h.tv.setText(h.label + (hid ? Texts.of(Texts.HIDDEN_SUFFIX) : ""));
-            h.tv.setTextColor(hid ? Style.TEXT_DIM : Style.TEXT_MAIN);
+            String text = hid ? (h.label + Texts.of(Texts.HIDDEN_SUFFIX)) : h.label;
+            int color = hid ? Style.TEXT_DIM : Style.TEXT_MAIN;
+            if (!text.equals(h.shownText)) {
+                h.tv.setText(text);
+                h.shownText = text;
+            }
+            if (h.shownColor != color) {
+                h.tv.setTextColor(color);
+                h.shownColor = color;
+            }
             if (!h.hasBg || !h.bgEdit || h.bgHidden != hid) {
                 h.box.setBackground(style.editCard(hid));
                 h.bgEdit = true;
@@ -252,8 +270,14 @@ public final class AppGridAdapter extends BaseAdapter {
                 h.hasBg = true;
             }
         } else {
-            h.tv.setText(h.label);
-            h.tv.setTextColor(Style.TEXT_MAIN);
+            if (!h.label.equals(h.shownText)) {
+                h.tv.setText(h.label);
+                h.shownText = h.label;
+            }
+            if (h.shownColor != Style.TEXT_MAIN) {
+                h.tv.setTextColor(Style.TEXT_MAIN);
+                h.shownColor = Style.TEXT_MAIN;
+            }
             if (!h.hasBg || h.bgEdit) {
                 h.box.setBackground(style.appCard());
                 h.bgEdit = false;

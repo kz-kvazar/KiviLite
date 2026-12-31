@@ -9,13 +9,14 @@ import android.graphics.Paint;
  */
 public final class WeatherIcon extends IconView {
 
+    private static final float[] RAY_COS = {1f, 0.70710678f, 0f, -0.70710678f, -1f, -0.70710678f, 0f, 0.70710678f};
+    private static final float[] RAY_SIN = {0f, 0.70710678f, 1f, 0.70710678f, 0f, -0.70710678f, -1f, -0.70710678f};
+
     private int code = -1;
 
     WeatherIcon(Context c) {
         super(c);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);
-        paint.setShadowLayer(dp(2.5f), 0, 0, 0xE6000000);
     }
 
     public void setCode(int c) {
@@ -39,15 +40,14 @@ public final class WeatherIcon extends IconView {
         if (sun && !rain && !snow && !storm) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xFFFFC24D);
-            canvas.drawCircle(w * 0.5f, h * 0.5f, m * 0.24f, paint);
+            float cx = w * 0.5f, cy = h * 0.5f;
+            canvas.drawCircle(cx, cy, m * 0.24f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(2f, m * 0.075f));
+            float r1 = m * 0.33f, r2 = m * 0.46f;
             for (int i = 0; i < 8; i++) {
-                double a = Math.PI * i / 4.0;
-                canvas.drawLine(w * 0.5f + (float) Math.cos(a) * m * 0.33f,
-                        h * 0.5f + (float) Math.sin(a) * m * 0.33f,
-                        w * 0.5f + (float) Math.cos(a) * m * 0.46f,
-                        h * 0.5f + (float) Math.sin(a) * m * 0.46f, paint);
+                float cs = RAY_COS[i], sn = RAY_SIN[i];
+                canvas.drawLine(cx + cs * r1, cy + sn * r1, cx + cs * r2, cy + sn * r2, paint);
             }
             return;
         }

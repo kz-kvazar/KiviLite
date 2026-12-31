@@ -100,6 +100,24 @@ public final class FireworksLayer implements WeatherLayer {
     }
 
     @Override
+    public boolean isAnimated() {
+        return true;
+    }
+
+    @Override
+    public void release() {
+        for (int i = 0; i < PALETTE.length; i++) {
+            if (sparkGlow[i] != null && !sparkGlow[i].isRecycled()) sparkGlow[i].recycle();
+            sparkGlow[i] = null;
+            if (flashGlow[i] != null && !flashGlow[i].isRecycled()) flashGlow[i].recycle();
+            flashGlow[i] = null;
+        }
+        if (rocketGlow != null && !rocketGlow.isRecycled()) rocketGlow.recycle();
+        rocketGlow = null;
+        spritesReady = false;
+    }
+
+    @Override
     public void reset() {
         for (int i = 0; i < MAX_ROCKETS; i++) {
             rAlive[i] = false;

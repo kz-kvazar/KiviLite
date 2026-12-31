@@ -17,4 +17,6 @@ public interface DropSurface {
     void step(float dt, int height);
 
     void draw(Canvas canvas);
+
+    void release();
 }

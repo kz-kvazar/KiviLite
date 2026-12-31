@@ -9,8 +9,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
-import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.FileInputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -23,7 +22,7 @@ import java.util.Enumeration;
  */
 public final class AndroidNetStatus implements NetStatus {
 
-    private final Context ctx;
+    private final ConnectivityManager cm;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ConnectivityManager.NetworkCallback callback;
     private volatile Listener listener;
@@ -36,13 +35,17 @@ public final class AndroidNetStatus implements NetStatus {
     };
 
     public AndroidNetStatus(Context ctx) {
-        this.ctx = ctx.getApplicationContext();
+        ConnectivityManager mgr = null;
+        try {
+            mgr = (ConnectivityManager) ctx.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        } catch (Throwable ignored) {
+        }
+        this.cm = mgr;
     }
 
     @Override
     public int kind() {
         if (ethUp()) return ETHERNET;
-        ConnectivityManager cm = cm();
         if (cm == null) return NONE;
         try {
             if (Build.VERSION.SDK_INT >= 23) {
@@ -71,7 +74,6 @@ public final class AndroidNetStatus implements NetStatus {
     @Override
     public boolean online() {
         if (ethUp()) return true;
-        ConnectivityManager cm = cm();
         if (cm == null) return false;
         try {
             if (Build.VERSION.SDK_INT >= 23) {
@@ -98,7 +100,6 @@ public final class AndroidNetStatus implements NetStatus {
     public void startListening(Listener l) {
         stopListening();
         listener = l;
-        ConnectivityManager cm = cm();
         if (cm == null || l == null) return;
         try {
             NetworkRequest req = new NetworkRequest.Builder()
@@ -132,11 +133,8 @@ public final class AndroidNetStatus implements NetStatus {
         main.removeCallbacks(notifyTask);
         ConnectivityManager.NetworkCallback cb = callback;
         callback = null;
-        if (cb != null) {
-            ConnectivityManager cm = cm();
-            if (cm != null) {
-                try { cm.unregisterNetworkCallback(cb); } catch (Throwable ignored) {}
-            }
+        if (cb != null && cm != null) {
+            try { cm.unregisterNetworkCallback(cb); } catch (Throwable ignored) {}
         }
     }
 
@@ -145,18 +143,9 @@ public final class AndroidNetStatus implements NetStatus {
         main.post(notifyTask);
     }
 
-    private ConnectivityManager cm() {
-        try {
-            return (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
     private static boolean ethUp() {
-        try (BufferedReader r = new BufferedReader(new FileReader("/sys/class/net/eth0/carrier"))) {
-            String c = r.readLine();
-            if (c != null && "1".equals(c.trim())) return true;
+        try (FileInputStream in = new FileInputStream("/sys/class/net/eth0/carrier")) {
+            if (in.read() == '1') return true;
         } catch (Throwable ignored) {
         }
         try {
