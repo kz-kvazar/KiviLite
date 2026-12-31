@@ -180,7 +180,7 @@ public final class PicturePanelView {
         vv.setTextColor(Style.HEADER_TEXT);
         vv.setTextSize(17f);
         vv.setTypeface(style.fontMedium());
-        if (Build.VERSION.SDK_INT >= 21) vv.setFontFeatureSettings("tnum");
+        vv.setSingleLine(true);
         valViews[idx] = vv;
         top.addView(vv);
         row.addView(top);

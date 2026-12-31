@@ -6,7 +6,8 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.16.** The launcher is stable and verified on real hardware. Latest changes: 2.0.16
+**Version 2.0.17.** The launcher is stable and verified on real hardware. Latest changes: 2.0.17
+(fixed missing minutes on the clock — removed `tnum`, which broke `TextView` width measurement on Android 6.0.1), 2.0.16
 (`CATEGORY_LEANBACK_LAUNCHER` app discovery, `ConnectivityManager.NetworkCallback` with zero
 deprecations, system `ACTION_TIME_TICK`/`TIMEZONE`/`LOCALE_CHANGED` replacing 15 s polling,
 `ACTION_PACKAGE_REPLACED` cache invalidation, `usesCleartextTraffic="false"`,
@@ -46,8 +47,8 @@ on a `Canvas`.
 | Metric | Value |
 |---|---|
 | APK size | **103,034 B** (minified release, incl. PNG-32 icon & TV banner) |
-| dex size | **88,792 B** after R8 |
-| Source | **5,773** lines of Java (53 files), 0 XML layouts |
+| dex size | **88,780 B** after R8 |
+| Source | **5,775** lines of Java (53 files), 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
 | Idle CPU | **≈ 0%** (never shows up in `dumpsys cpuinfo`) |

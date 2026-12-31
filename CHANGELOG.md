@@ -1,5 +1,12 @@
 # История версий
 
+## 2.0.17 — 2026-12-31
+
+Исправление отображения минут на часах на Android 6.0.1:
+
+- **Часы (`ui/HeaderBar`, `picture/PicturePanelView`)**: удалён `setFontFeatureSettings("tnum")`, добавленный в 2.0.15 — в Android 6.0.1 (Minikin/HarfBuzz) этот OpenType-флаг ломал измерение ширины `TextView` после двоеточия (часы сжимались с 245 до 167 px и обрезали минуты). Добавлены `setSingleLine(true)` и явные `WRAP_CONTENT`-параметры; у Roboto цифры и без `tnum` имеют табличную ширину.
+- **Проверка на ТВ (`192.168.1.214:5555`)**: `versionCode=217`, `classes.dex` 88 780 Б, APK 103 034 Б (53 файла, 5 775 строк, 0 deprecation), `apksigner verify` OK; на реальном кадре видны все 5 символов (`19:09`, пиксели `1611..1841` внутри `[1603..1848]`), системный `ACTION_TIME_TICK` сам перевёл время `19:09` → `19:10`.
+
 ## 2.0.16 — 2026-12-31
 
 Внедрение оставшихся рекомендаций Google Android TV App Quality, Security и Performance:

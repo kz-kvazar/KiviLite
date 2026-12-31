@@ -1,7 +1,6 @@
 package com.minihome.tv.ui;
 
 import android.content.Context;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -112,7 +111,9 @@ public final class HeaderBar {
         np.setMargins(0, 0, style.dp(20), 0);
         bar.addView(netChip, np);
 
-        // Часы и дата справа: чистая MD3 Display/Label иерархия, табличные цифры (tnum).
+        // Часы и дата справа: чистая MD3 Display/Label иерархия.
+        // Важно: не задавать setFontFeatureSettings("tnum") — на Android 6.0.1 (Minikin) это ломает
+        // измерение/отрисовку минут после двоеточия; у Roboto цифры и так табличной ширины.
         LinearLayout timeCol = new LinearLayout(c);
         timeCol.setOrientation(LinearLayout.VERTICAL);
         timeCol.setGravity(Gravity.RIGHT);
@@ -122,10 +123,11 @@ public final class HeaderBar {
         clockView.setTextSize(48f);
         clockView.setTypeface(style.fontMedium());
         clockView.setIncludeFontPadding(false);
-        if (Build.VERSION.SDK_INT >= 21) clockView.setFontFeatureSettings("tnum");
+        clockView.setSingleLine(true);
         clockView.setShadowLayer(style.dp(3f), 0, style.dp(1f), Style.SHADOW);
         clockView.setGravity(Gravity.RIGHT);
-        timeCol.addView(clockView);
+        timeCol.addView(clockView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         dateView = new TextView(c);
         dateView.setTextColor(Style.HEADER_TEXT);
