@@ -1,5 +1,17 @@
 # История версий
 
+## 2.0.16 — 2026-12-31
+
+Внедрение оставшихся рекомендаций Google Android TV App Quality, Security и Performance:
+
+- **Каталог приложений Android TV (`data/InstalledAppCatalog`, `model/AppEntry`, `core/TvAppLauncher`)**: добавлена поддержка `CATEGORY_LEANBACK_LAUNCHER` (в приоритете для ТВ-активностей) с дедупликацией по пакету и запуском через соответствующую категорию — «чистые» Android TV-приложения теперь гарантированно попадают в сетку.
+- **Сеть без deprecation (`net/NetStatus`, `net/AndroidNetStatus`, `MainActivity`)**: полный переход с устаревших `NetworkInfo` / `CONNECTIVITY_ACTION` на `ConnectivityManager.NetworkCallback` и `NetworkCapabilities` (API 21+, нативно для Android 6.0.1); **0 предупреждений** `javac -Xlint:deprecation -Werror` по всему проекту.
+- **Системные часы и смена локали (`MainActivity`, `ui/HomeScreen`, `AndroidManifest.xml`)**: убран 15-секундный таймер-опрос — часы обновляются по системному `ACTION_TIME_TICK` ровно в `:00` каждой минуты, а `ACTION_TIME_CHANGED`, `ACTION_TIMEZONE_CHANGED`, `ACTION_LOCALE_CHANGED` и `onConfigurationChanged` перестраивают форматы и подписи на лету без перезапуска.
+- **Обновление пакетов (`MainActivity`, `data/IconCache`, `data/AppIconCache`, `data/AppCatalog`, `ui/AppGridAdapter`)**: добавлена обработка `ACTION_PACKAGE_REPLACED` с точечной инвалидацией кэша значков, меток и карточек сетки.
+- **Безопасность и телеметрия сети (`AndroidManifest.xml`, `net/Http`)**: явно запрещён незашифрованный трафик (`android:usesCleartextTraffic="false"`), добавлено тегирование сокетов `TrafficStats.setThreadStatsTag` / `clearThreadStatsTag`.
+- **Пульты и системный отклик (`ui/HomeScreen`, `ui/AppGridAdapter`, `picture/PicturePanelView`, `PicturePanelActivity`, `MainActivity`)**: сквозная поддержка `KEYCODE_NUMPAD_ENTER` и стандартный звуковой отклик `playSoundEffect(SoundEffectConstants.*)` при ручных перехватах навигации и меню.
+- **Сборка и проверка**: `versionCode=216`, `classes.dex` 88 792 Б, APK 103 034 Б (53 файла, 5 773 строки, 0 циклов пакетов, 0 deprecation), 18/18 маркеров R8, `apksigner verify` OK, установлен на ТВ `192.168.1.214:5555`.
+
 ## 2.0.15 — 2026-12-31
 
 Приведение приложения к рекомендациям Google (MD3 for TV, Android TV Engineering), SOLID и строгому MVC — без изменения логики, костяка системы и живого фона.

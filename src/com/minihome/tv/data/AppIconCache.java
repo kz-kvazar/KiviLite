@@ -37,6 +37,12 @@ public final class AppIconCache implements IconCache {
     }
 
     @Override
+    public void invalidate(String pkg) {
+        if (pkg == null) icons.clear();
+        else icons.remove(pkg);
+    }
+
+    @Override
     public void clear() {
         icons.clear();
     }

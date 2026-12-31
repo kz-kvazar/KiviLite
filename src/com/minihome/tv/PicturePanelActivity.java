@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.Window;
 
 import com.minihome.tv.core.Style;
@@ -138,7 +139,11 @@ public final class PicturePanelActivity extends Activity implements PicturePanel
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-            view.moveFocus(keyCode == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
+            boolean down = keyCode == KeyEvent.KEYCODE_DPAD_DOWN;
+            view.root().playSoundEffect(down
+                    ? SoundEffectConstants.NAVIGATION_DOWN
+                    : SoundEffectConstants.NAVIGATION_UP);
+            view.moveFocus(down ? 1 : -1);
             return true;
         }
         return super.onKeyDown(keyCode, ev);

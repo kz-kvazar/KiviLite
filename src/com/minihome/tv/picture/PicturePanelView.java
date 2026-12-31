@@ -10,6 +10,7 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -203,10 +204,12 @@ public final class PicturePanelView {
             public boolean onKey(View v, int code, KeyEvent ev) {
                 if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_MINUS) {
+                    v.playSoundEffect(SoundEffectConstants.NAVIGATION_LEFT);
                     host.onStep(idx, -2);
                     return true;
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_PLUS) {
+                    v.playSoundEffect(SoundEffectConstants.NAVIGATION_RIGHT);
                     host.onStep(idx, +2);
                     return true;
                 }
@@ -238,6 +241,18 @@ public final class PicturePanelView {
             }
         });
         tv.setOnClickListener(click);
+        tv.setOnKeyListener(new View.OnKeyListener() {
+            public boolean onKey(View v, int code, KeyEvent ev) {
+                if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                    if (ev.getAction() == KeyEvent.ACTION_UP) {
+                        v.playSoundEffect(SoundEffectConstants.CLICK);
+                        v.performClick();
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
         return tv;
     }
 

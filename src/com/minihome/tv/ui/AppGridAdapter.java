@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -41,6 +42,7 @@ public final class AppGridAdapter extends BaseAdapter {
         int position;
         String pkg;
         String label;
+        int boundVersion;
         boolean bgEdit;
         boolean bgHidden;
         boolean hasBg;
@@ -58,6 +60,7 @@ public final class AppGridAdapter extends BaseAdapter {
     private final View.OnFocusChangeListener focus;
 
     private boolean editable;
+    private int cacheVersion;
     private Handler handler;
     private Runnable pendingLong;
     private boolean menuShown;
@@ -84,6 +87,7 @@ public final class AppGridAdapter extends BaseAdapter {
             if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_BUTTON_Y
                     || code == KeyEvent.KEYCODE_PROG_RED) {
                 if (ev.getAction() == KeyEvent.ACTION_DOWN && h.position >= 0 && h.position < apps.size()) {
+                    v.playSoundEffect(SoundEffectConstants.CLICK);
                     host.onMenu(apps.get(h.position));
                 }
                 return true;
@@ -98,21 +102,28 @@ public final class AppGridAdapter extends BaseAdapter {
             if (ev.getAction() == KeyEvent.ACTION_DOWN) {
                 if (pendingLong == null) {
                     final int pos = h.position;
+                    final View target = v;
                     menuShown = false;
                     pendingLong = new Runnable() {
                         public void run() {
                             pendingLong = null;
                             menuShown = true;
+                            target.playSoundEffect(SoundEffectConstants.CLICK);
                             if (pos >= 0 && pos < apps.size()) host.onMenu(apps.get(pos));
                         }
                     };
                     handler().postDelayed(pendingLong, LONG_PRESS_MS);
                 }
-                return false;
+                return code == KeyEvent.KEYCODE_NUMPAD_ENTER;
             }
             cancelPendingLong();
             if (menuShown) {
                 menuShown = false;
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_NUMPAD_ENTER && ev.getAction() == KeyEvent.ACTION_UP) {
+                v.playSoundEffect(SoundEffectConstants.CLICK);
+                v.performClick();
                 return true;
             }
             return false;
@@ -134,6 +145,11 @@ public final class AppGridAdapter extends BaseAdapter {
     public void setEditable(boolean e) {
         editable = e;
         notifyDataSetChanged();
+    }
+
+    /** Принудительно перепривязывает значки и подписи (например, после ACTION_PACKAGE_REPLACED). */
+    public void invalidateIcons() {
+        cacheVersion++;
     }
 
     public void cancelPendingLong() {
@@ -217,9 +233,10 @@ public final class AppGridAdapter extends BaseAdapter {
         h.box.setScaleY(k);
 
         AppEntry e = apps.get(position);
-        if (!e.pkg.equals(h.pkg)) {
+        if (!e.pkg.equals(h.pkg) || !e.label.equals(h.label) || h.boundVersion != cacheVersion) {
             h.pkg = e.pkg;
             h.label = e.label;
+            h.boundVersion = cacheVersion;
             h.img.setImageDrawable(icons.iconOf(e));
             h.box.setContentDescription(e.label);
             h.hasBg = false;

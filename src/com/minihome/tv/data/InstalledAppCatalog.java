@@ -17,7 +17,8 @@ import java.util.Locale;
 
 /**
  * Каталог установленных приложений через PackageManager.
- * Список исключаемых пакетов передаётся извне (без зависимости от core -> нет цикла пакетов).
+ * Поддерживает как Android TV активности ({@code CATEGORY_LEANBACK_LAUNCHER}, в приоритете),
+ * так и стандартные ({@code CATEGORY_LAUNCHER}) с дедупликацией по пакету.
  */
 public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
 
@@ -45,26 +46,46 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
 
     @Override
     public List<AppEntry> list() {
-        Intent main = new Intent(Intent.ACTION_MAIN);
-        main.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
-
-        List<AppEntry> out = new ArrayList<AppEntry>(found.size());
-        HashSet<String> present = new HashSet<String>(found.size());
+        List<AppEntry> out = new ArrayList<AppEntry>();
+        HashSet<String> present = new HashSet<String>();
         String self = ctx.getPackageName();
-        for (int i = 0; i < found.size(); i++) {
-            ResolveInfo ri = found.get(i);
-            if (ri == null || ri.activityInfo == null) continue;
-            String p = ri.activityInfo.packageName;
-            if (self.equals(p) || skip.contains(p)) continue;
-            String label = labelOf(p, ri);
-            out.add(new AppEntry(p, label, ri));
-            present.add(p);
-        }
+
+        // 1. Сначала Android TV активности (CATEGORY_LEANBACK_LAUNCHER) — в приоритете на ТВ
+        collect(Intent.CATEGORY_LEANBACK_LAUNCHER, true, self, present, out);
+        // 2. Затем обычные активности (CATEGORY_LAUNCHER) для пакетов, ещё не попавших в список
+        collect(Intent.CATEGORY_LAUNCHER, false, self, present, out);
+
         Collections.sort(out, byName);
         labels.keySet().retainAll(present);
         lowerNames.keySet().retainAll(present);
         return out;
+    }
+
+    private void collect(String category, boolean leanback, String self,
+                         HashSet<String> present, List<AppEntry> out) {
+        Intent q = new Intent(Intent.ACTION_MAIN);
+        q.addCategory(category);
+        List<ResolveInfo> found = pm.queryIntentActivities(q, 0);
+        if (found == null) return;
+        for (int i = 0; i < found.size(); i++) {
+            ResolveInfo ri = found.get(i);
+            if (ri == null || ri.activityInfo == null) continue;
+            String p = ri.activityInfo.packageName;
+            if (self.equals(p) || skip.contains(p) || !present.add(p)) continue;
+            String label = labelOf(p, ri);
+            out.add(new AppEntry(p, label, ri, leanback));
+        }
+    }
+
+    @Override
+    public void invalidate(String pkg) {
+        if (pkg == null) {
+            labels.clear();
+            lowerNames.clear();
+        } else {
+            labels.remove(pkg);
+            lowerNames.remove(pkg);
+        }
     }
 
     @Override

@@ -6,7 +6,11 @@
 (MStar / Kivi / Funshion, Android 5–7). Собран и проверен на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версия 2.0.15.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.15
+**Версия 2.0.16.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.16
+(`CATEGORY_LEANBACK_LAUNCHER` в каталоге, `ConnectivityManager.NetworkCallback` без deprecation,
+системные `ACTION_TIME_TICK`/`TIMEZONE`/`LOCALE_CHANGED` вместо 15-секундного таймера,
+`ACTION_PACKAGE_REPLACED` с инвалидацией кэша, `usesCleartextTraffic="false"`,
+`KEYCODE_NUMPAD_ENTER` + `SoundEffectConstants`, `TrafficStats`), 2.0.15
 (ревизия Google MD3 for TV, Engineering, SOLID и MVC: панель изображения разложена на MVC и
 переведена на MD3 через `Style`, добавлены 4×-сглаженные `ic_launcher` и `tv_banner` 320×180,
 TV-флаги манифеста, `PicturePanelActivity` `exported="false"`, защита `WX` правом `DUMP`,
@@ -41,8 +45,8 @@ TV-флаги манифеста, `PicturePanelActivity` `exported="false"`, з�
 | Метрика | Значение |
 |---|---|
 | Размер APK | **103 034 Б** (ужатый релиз, с иконкой и TV-баннером PNG-32) |
-| Размер dex | **84 492 Б** после R8 |
-| Исходный код | **5 479** строк Java (53 файла), 0 XML-разметок |
+| Размер dex | **88 792 Б** после R8 |
+| Исходный код | **5 773** строки Java (53 файла), 0 XML-разметок |
 | Внешние зависимости | **нет** (только `android.jar`) |
 | Память на телевизоре | **PSS ≈ 12,0 МБ** (кэш фона в 1/8 разрешения) |
 | CPU в простое | **≈ 0%** (в `dumpsys cpuinfo` не появляется) |

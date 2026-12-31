@@ -11,5 +11,8 @@ import java.util.List;
 public interface AppCatalog {
 
     /** Все приложения, отсортированные по имени. Скрытые и служебные не отфильтровываются — это дело вызывающего. */
-    java.util.List<AppEntry> list();
+    List<AppEntry> list();
+
+    /** Сбрасывает кэшированную подпись пакета (или все подписи при pkg == null, например при смене локали). */
+    void invalidate(String pkg);
 }

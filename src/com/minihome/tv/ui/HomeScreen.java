@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -35,6 +36,7 @@ public final class HomeScreen {
     private final TextView captionView;
     private final TextView hiddenChip;
     private final HeaderBar header;
+    private final TileIcon[] tiles;
     private View firstTile;
 
     public HomeScreen(Context c, Style style, WeatherBackground bg, final Host host) {
@@ -54,7 +56,19 @@ public final class HomeScreen {
         tileRow.setPadding(style.dp(28), style.dp(10), style.dp(28), style.dp(8));
         tileRow.setClipChildren(false);
         tileRow.setClipToPadding(false);
-        TileIcon[] tiles = new TileIcon[Sources.TILES.length];
+        tiles = new TileIcon[Sources.TILES.length];
+        View.OnKeyListener numpadOk = new View.OnKeyListener() {
+            public boolean onKey(View v, int code, KeyEvent ev) {
+                if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                    if (ev.getAction() == KeyEvent.ACTION_UP) {
+                        v.playSoundEffect(SoundEffectConstants.CLICK);
+                        v.performClick();
+                    }
+                    return true;
+                }
+                return false;
+            }
+        };
         for (int i = 0; i < Sources.TILES.length; i++) {
             final int idx = i;
             final int accent = Color.parseColor("#" + Sources.TILES[i][2]);
@@ -74,6 +88,7 @@ public final class HomeScreen {
                     host.onTileClick(idx);
                 }
             });
+            tile.setOnKeyListener(numpadOk);
             FocusFx.apply(style, tile, Style.FOCUS_SCALE);
             tileRow.addView(tile);
         }
@@ -121,7 +136,15 @@ public final class HomeScreen {
         });
         hiddenChip.setOnKeyListener(new View.OnKeyListener() {
             public boolean onKey(View v, int code, KeyEvent ev) {
+                if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                    if (ev.getAction() == KeyEvent.ACTION_UP) {
+                        v.playSoundEffect(SoundEffectConstants.CLICK);
+                        v.performClick();
+                    }
+                    return true;
+                }
                 if (code == KeyEvent.KEYCODE_DPAD_DOWN && ev.getAction() == KeyEvent.ACTION_DOWN) {
+                    v.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN);
                     android.widget.ListAdapter a = grid.getAdapter();
                     grid.focusPosition(grid.getSelectedItemPosition(), a == null ? 0 : a.getCount());
                     return true;
@@ -143,6 +166,7 @@ public final class HomeScreen {
             @Override
             public boolean onUpFromFirstRow() {
                 if (hiddenChip.getVisibility() == View.VISIBLE) {
+                    hiddenChip.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
                     hiddenChip.requestFocus();
                     return true;
                 }
@@ -190,8 +214,20 @@ public final class HomeScreen {
             hiddenChip.setVisibility(View.GONE);
         } else {
             hiddenChip.setVisibility(View.VISIBLE);
-            hiddenChip.setText(Texts.of(Texts.HIDDEN_CAPTION) + " " + n);
+            String label = Texts.of(Texts.HIDDEN_CAPTION) + " " + n;
+            hiddenChip.setText(label);
+            hiddenChip.setContentDescription(label);
         }
+    }
+
+    /** Обновляет локализованные подписи плиток и панелей после смены языка системы. */
+    public void refreshLocale(boolean editMode, int hiddenCount) {
+        for (int i = 0; i < tiles.length; i++) {
+            tiles[i].setContentDescription(Sources.label(Sources.TILES[i]));
+            tiles[i].invalidate();
+        }
+        setEditMode(editMode);
+        setHiddenCount(hiddenCount);
     }
 
     /** Гарантирует видимый фокус на карточках или верхнем ряду после обновления сетки. */

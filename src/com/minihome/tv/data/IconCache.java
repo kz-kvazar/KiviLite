@@ -16,5 +16,8 @@ public interface IconCache {
 
     void retain(Collection<String> present);
 
+    /** Сбрасывает значок конкретного пакета (или весь кэш, если pkg == null). */
+    void invalidate(String pkg);
+
     void clear();
 }

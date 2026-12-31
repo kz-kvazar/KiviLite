@@ -22,7 +22,7 @@ public final class TvAppLauncher implements AppLauncher {
     @Override
     public String openApp(AppEntry e) {
         Intent i = new Intent(Intent.ACTION_MAIN);
-        i.addCategory(Intent.CATEGORY_LAUNCHER);
+        i.addCategory(e.leanback ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER);
         i.setComponent(new ComponentName(e.pkg, e.info.activityInfo.name));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {

@@ -5,14 +5,15 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.graphics.Color;
-import android.net.ConnectivityManager;
-import android.net.wifi.WifiManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -53,7 +54,7 @@ import java.util.Locale;
  */
 public final class MainActivity extends Activity implements
         HomeScreen.Host, AppGridAdapter.Host, AppMenu.Host,
-        WeatherRepository.Listener, RatesRepository.Listener {
+        NetStatus.Listener, WeatherRepository.Listener, RatesRepository.Listener {
 
     private static final String ACTION_WX_DEBUG = "com.minihome.tv.WX";
     private static final String ACTION_NET_REFRESH = "com.minihome.tv.NET_REFRESH";
@@ -75,26 +76,16 @@ public final class MainActivity extends Activity implements
     private final List<AppEntry> apps = new ArrayList<AppEntry>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Date clockDate = new Date();
-    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEE, d MMM", Texts.locale());
+    private SimpleDateFormat timeFormat;
+    private SimpleDateFormat dateFormat;
 
     private boolean editMode;
     private boolean pkgRegistered;
-    private boolean netRegistered;
+    private boolean timeRegistered;
     private boolean dbgRegistered;
     private String lastSignature;
     private long lastMenuAt;
     private int forcedEffect = -1;
-
-    private final Runnable clockTick = new Runnable() {
-        public void run() {
-            updateClock();
-            updateNet();
-            weatherRepo.refresh(false);
-            ratesRepo.refresh(false);
-            handler.postDelayed(this, 15000L);
-        }
-    };
 
     private final Runnable bgTick = new Runnable() {
         public void run() {
@@ -106,12 +97,32 @@ public final class MainActivity extends Activity implements
 
     private final BroadcastReceiver pkgReceiver = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
+            String pkg = null;
+            if (i != null) {
+                Uri data = i.getData();
+                if (data != null) pkg = data.getSchemeSpecificPart();
+            }
+            if (pkg != null) {
+                icons.invalidate(pkg);
+                catalog.invalidate(pkg);
+                adapter.invalidateIcons();
+                lastSignature = null;
+            }
             loadApps();
         }
     };
 
-    private final BroadcastReceiver netReceiver = new BroadcastReceiver() {
+    /** Системные тики часов, смены часового пояса и языка — без фонового опроса по таймеру. */
+    private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
+            String act = i == null ? null : i.getAction();
+            if (Intent.ACTION_TIMEZONE_CHANGED.equals(act) || Intent.ACTION_LOCALE_CHANGED.equals(act)) {
+                resetClockFormats();
+            }
+            if (Intent.ACTION_LOCALE_CHANGED.equals(act)) {
+                applyLocaleChange();
+            }
+            updateClock();
             updateNet();
             weatherRepo.refresh(false);
             ratesRepo.refresh(false);
@@ -152,6 +163,8 @@ public final class MainActivity extends Activity implements
             w.setStatusBarColor(Color.TRANSPARENT);
         }
 
+        resetClockFormats();
+
         Deps deps = new Deps(this);
         Style style = deps.style;
         net = deps.net;
@@ -179,6 +192,7 @@ public final class MainActivity extends Activity implements
 
         weatherRepo.setListener(this);
         ratesRepo.setListener(this);
+        net.startListening(this);
 
         showWeather(weatherRepo.current());
         showRates(ratesRepo.current());
@@ -193,16 +207,10 @@ public final class MainActivity extends Activity implements
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
         pf.addAction(Intent.ACTION_PACKAGE_REMOVED);
         pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        pf.addAction(Intent.ACTION_PACKAGE_REPLACED);
         pf.addDataScheme("package");
         registerReceiver(pkgReceiver, pf);
         pkgRegistered = true;
-
-        IntentFilter nf = new IntentFilter();
-        nf.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
-        nf.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
-        nf.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
-        registerReceiver(netReceiver, nf);
-        netRegistered = true;
 
         IntentFilter df = new IntentFilter();
         df.addAction(ACTION_WX_DEBUG);
@@ -214,13 +222,21 @@ public final class MainActivity extends Activity implements
     @Override
     protected void onResume() {
         super.onResume();
+        if (!timeRegistered) {
+            IntentFilter tf = new IntentFilter();
+            tf.addAction(Intent.ACTION_TIME_TICK);
+            tf.addAction(Intent.ACTION_TIME_CHANGED);
+            tf.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            tf.addAction(Intent.ACTION_LOCALE_CHANGED);
+            registerReceiver(timeReceiver, tf);
+            timeRegistered = true;
+        }
+        resetClockFormats();
         updateClock();
         updateNet();
         loadApps();
         weatherRepo.refresh(false);
         ratesRepo.refresh(false);
-        handler.removeCallbacks(clockTick);
-        handler.postDelayed(clockTick, 15000L);
         handler.removeCallbacks(bgTick);
         handler.postDelayed(bgTick, screen.background().tickIntervalMs());
         screen.ensureFocus(apps.size());
@@ -233,9 +249,20 @@ public final class MainActivity extends Activity implements
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        resetClockFormats();
+        applyLocaleChange();
+        updateClock();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
-        handler.removeCallbacks(clockTick);
+        if (timeRegistered) {
+            try { unregisterReceiver(timeReceiver); } catch (Throwable ignored) {}
+            timeRegistered = false;
+        }
         handler.removeCallbacks(bgTick);
         adapter.cancelPendingLong();
     }
@@ -244,13 +271,14 @@ public final class MainActivity extends Activity implements
     protected void onDestroy() {
         weatherRepo.setListener(null);
         ratesRepo.setListener(null);
+        net.stopListening();
+        if (timeRegistered) {
+            try { unregisterReceiver(timeReceiver); } catch (Throwable ignored) {}
+            timeRegistered = false;
+        }
         if (pkgRegistered) {
             try { unregisterReceiver(pkgReceiver); } catch (Throwable ignored) {}
             pkgRegistered = false;
-        }
-        if (netRegistered) {
-            try { unregisterReceiver(netReceiver); } catch (Throwable ignored) {}
-            netRegistered = false;
         }
         if (dbgRegistered) {
             try { unregisterReceiver(debugReceiver); } catch (Throwable ignored) {}
@@ -265,6 +293,13 @@ public final class MainActivity extends Activity implements
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level >= TRIM_MEMORY_BACKGROUND) icons.clear();
+    }
+
+    @Override
+    public void onNetChanged() {
+        updateNet();
+        weatherRepo.refresh(false);
+        ratesRepo.refresh(false);
     }
 
     @Override
@@ -319,6 +354,19 @@ public final class MainActivity extends Activity implements
     @Override
     public void onRates(Rates rates) {
         showRates(rates);
+    }
+
+    private void resetClockFormats() {
+        timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
+        dateFormat = new SimpleDateFormat("EEE, d MMM", Texts.locale());
+    }
+
+    private void applyLocaleChange() {
+        catalog.invalidate(null);
+        adapter.invalidateIcons();
+        screen.refreshLocale(editMode, hidden.size());
+        lastSignature = null;
+        loadApps();
     }
 
     private void showWeather(Weather w) {
@@ -395,15 +443,22 @@ public final class MainActivity extends Activity implements
     public boolean onKeyDown(int keyCode, KeyEvent ev) {
         if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_BUTTON_Y
                 || keyCode == KeyEvent.KEYCODE_PROG_RED) {
+            screen.root().playSoundEffect(SoundEffectConstants.CLICK);
             setEditMode(!editMode);
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (editMode) setEditMode(false);
+            if (editMode) {
+                screen.root().playSoundEffect(SoundEffectConstants.CLICK);
+                setEditMode(false);
+            }
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_HOME) {
-            if (editMode) setEditMode(false);
+            if (editMode) {
+                screen.root().playSoundEffect(SoundEffectConstants.CLICK);
+                setEditMode(false);
+            }
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
