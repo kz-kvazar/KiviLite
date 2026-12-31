@@ -3,63 +3,80 @@ package com.minihome.tv.core;
 import java.util.Locale;
 
 /**
- * Язык интерфейса и все подписи. Язык берётся из настроек телевизора:
- * русский, украинский, английский. Ничего, кроме текста, здесь нет.
+ * Единый словарь локализованных строк приложения (главный экран, панель изображения и описания TalkBack).
+ * Язык определяется автоматически по системным настройкам ТВ:
+ * русский -> 0, украинский -> 1, любой другой -> английский (2, по умолчанию).
  */
 public final class Texts {
 
     public static final String[] HINT = {
-        "Выберите приложение: скрыть или вернуть на экран",
-        "Виберіть програму: сховати або повернути на екран",
-        "Pick an app: hide or restore"};
-    public static final String[] HIDDEN_SUFFIX = {" (скрыто)", " (приховано)", " (hidden)"};
+            "Режим управления: ОК — скрыть или вернуть   •   НАЗАД — выйти",
+            "Режим керування: ОК — сховати або повернути   •   НАЗАД — вийти",
+            "Manage mode: OK — hide or restore   •   BACK — exit"
+    };
     public static final String[] HIDDEN_CAPTION = {"Скрытые:", "Приховані:", "Hidden:"};
     public static final String[] HIDDEN_TITLE = {"Скрытые приложения", "Приховані програми", "Hidden apps"};
+    public static final String[] HIDE = {"Скрыть с главного экрана", "Сховати з головного екрану", "Hide from home screen"};
+    public static final String[] SHOW = {"Вернуть на главный экран", "Повернути на головний екран", "Show on home screen"};
     public static final String[] CANCEL = {"Отмена", "Скасувати", "Cancel"};
-    public static final String[] OPEN_ERROR = {
-        "Не удалось открыть: ", "Не вдалося відкрити: ", "Could not open: "};
+    public static final String[] HIDDEN_SUFFIX = {" (скрыто)", " (приховано)", " (hidden)"};
+    public static final String[] OPEN_FAIL = {"Не открылось: ", "Не відкрилось: ", "Could not open: "};
 
-    /** Меню приложения: [0] скрыть или вернуть, [1] отмена. Удаление с пульта запрещено. */
-    public static String[] appMenu(boolean hidden) {
-        int li = lang();
-        if (hidden) {
-            return li == 1
-                    ? new String[]{"Повернути на головний екран", "Скасувати"}
-                    : li == 2
-                    ? new String[]{"Restore to home screen", "Cancel"}
-                    : new String[]{"Вернуть на главный экран", "Отмена"};
-        }
-        return li == 1
-                ? new String[]{"Сховати з головного екрана", "Скасувати"}
-                : li == 2
-                ? new String[]{"Hide from home screen", "Cancel"}
-                : new String[]{"Скрыть с главного экрана", "Отмена"};
-    }
+    // Панель изображения (PicturePanelActivity / PicturePanelView)
+    public static final String[] PIC_TITLE = {"Изображение", "Зображення", "Picture"};
+    public static final String[] PIC_HINT = {
+            "◀ ▶ изменить   •   НАЗАД закрыть",
+            "◀ ▶ змінити   •   НАЗАД закрити",
+            "◀ ▶ change   •   BACK close"
+    };
+    public static final String[] PIC_OPEN_ROW = {
+            "Режим, аспект и звук телевизора  →",
+            "Режим, аспект і звук телевізора  →",
+            "TV mode, aspect and sound  →"
+    };
+    public static final String[] PIC_DISP_ROW = {
+            "Экран и разрешение телевизора  →",
+            "Екран і роздільність телевізора  →",
+            "TV screen and resolution  →"
+    };
+    private static final String[][] PIC_LABELS = {
+            {"Подсветка", "Яркость", "Контрастность", "Насыщенность", "Резкость", "Оттенок"},
+            {"Підсвітка", "Яскравість", "Контрастність", "Насиченість", "Різкість", "Відтінок"},
+            {"Backlight", "Brightness", "Contrast", "Saturation", "Sharpness", "Hue"}
+    };
 
-    /**
-     * Язык интерфейса из настроек телевизора: 0 — русский, 1 — украинский,
-     * 2 — английский. Английский — язык по умолчанию для всех остальных языков.
-     */
+    // Описания для доступности (TalkBack)
+    public static final String[] DESC_RATES = {"Курсы валют", "Курси валют", "Exchange rates"};
+    public static final String[] DESC_WEATHER = {"Погода", "Погода", "Weather"};
+    public static final String[] DESC_NET_ETH = {"Проводная сеть", "Дротова мережа", "Ethernet"};
+    public static final String[] DESC_NET_WIFI = {"Wi-Fi", "Wi-Fi", "Wi-Fi"};
+    public static final String[] DESC_NET_NONE = {"Нет сети", "Немає мережі", "Offline"};
+
     public static int lang() {
-        Locale lc = Locale.getDefault();
-        String l = lc == null ? "" : lc.getLanguage();
-        if (l == null) l = "";
-        l = l.toLowerCase(Locale.ROOT);
-        if (l.startsWith("ru")) return 0;
-        if (l.startsWith("uk")) return 1;
+        String code = Locale.getDefault().getLanguage();
+        if ("ru".equals(code)) return 0;
+        if ("uk".equals(code)) return 1;
         return 2;
     }
 
-    /** Локаль для даты и чисел: та же, что у интерфейса, иначе английская. */
     public static Locale locale() {
-        int i = lang();
-        if (i == 0) return new Locale("ru", "RU");
-        if (i == 1) return new Locale("uk", "UA");
+        int li = lang();
+        if (li == 0) return new Locale("ru");
+        if (li == 1) return new Locale("uk");
         return Locale.ENGLISH;
     }
 
-    public static String of(String[] variants) {
-        return variants[lang()];
+    public static String of(String[] table) {
+        return table[lang()];
+    }
+
+    public static String[] picLabels() {
+        return PIC_LABELS[lang()];
+    }
+
+    public static String[] appMenu(boolean hidden) {
+        int li = lang();
+        return new String[]{hidden ? SHOW[li] : HIDE[li], CANCEL[li]};
     }
 
     private Texts() {

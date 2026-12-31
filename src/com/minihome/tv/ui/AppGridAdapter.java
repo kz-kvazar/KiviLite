@@ -1,8 +1,6 @@
 package com.minihome.tv.ui;
 
 import android.content.Context;
-import android.content.pm.PackageManager;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,24 +17,21 @@ import android.widget.TextView;
 
 import com.minihome.tv.core.Style;
 import com.minihome.tv.core.Texts;
-import com.minihome.tv.data.HiddenApps;
+import com.minihome.tv.data.IconCache;
 import com.minihome.tv.model.AppEntry;
 
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 
 /**
- * Адаптер сетки приложений: одна карточка — значок и подпись.
- * Зависит от сетки только через узкий контракт {@link RowScroller};
- * общий контур и слушатель фокуса берутся из {@link FocusFx}.
+ * Адаптер сетки приложений (чистый View): зависит от сетки через {@link RowScroller},
+ * от кэша значков через {@link IconCache} и от контроллера через узкий {@link Host}.
  */
 public final class AppGridAdapter extends BaseAdapter {
 
     public interface Host {
         void onOpen(AppEntry app);
         void onMenu(AppEntry app);
-        void onLongMenu(AppEntry app);
+        boolean isHidden(String pkg);
     }
 
     private static final class Holder {
@@ -55,15 +50,12 @@ public final class AppGridAdapter extends BaseAdapter {
 
     private final Context ctx;
     private final Style style;
-    private final PackageManager pm;
     private final RowScroller scroller;
-    private final HiddenApps hidden;
+    private final IconCache icons;
     private final List<AppEntry> apps;
     private final Host host;
     private final ViewOutlineProvider outlineProvider;
     private final View.OnFocusChangeListener focus;
-
-    private final HashMap<String, Drawable> icons = new HashMap<String, Drawable>();
 
     private boolean editable;
     private Handler handler;
@@ -111,7 +103,7 @@ public final class AppGridAdapter extends BaseAdapter {
                         public void run() {
                             pendingLong = null;
                             menuShown = true;
-                            if (pos >= 0 && pos < apps.size()) host.onLongMenu(apps.get(pos));
+                            if (pos >= 0 && pos < apps.size()) host.onMenu(apps.get(pos));
                         }
                     };
                     handler().postDelayed(pendingLong, LONG_PRESS_MS);
@@ -128,13 +120,12 @@ public final class AppGridAdapter extends BaseAdapter {
     };
 
     public AppGridAdapter(Context ctx, Style style, RowScroller scroller,
-                          List<AppEntry> apps, HiddenApps hidden, Host host) {
+                          IconCache icons, List<AppEntry> apps, Host host) {
         this.ctx = ctx;
         this.style = style;
-        this.pm = ctx.getPackageManager();
         this.scroller = scroller;
+        this.icons = icons;
         this.apps = apps;
-        this.hidden = hidden;
         this.host = host;
         this.outlineProvider = Build.VERSION.SDK_INT >= 21 ? FocusFx.roundOutline(style) : null;
         this.focus = FocusFx.listener(style, Style.GRID_FOCUS_SCALE);
@@ -143,14 +134,6 @@ public final class AppGridAdapter extends BaseAdapter {
     public void setEditable(boolean e) {
         editable = e;
         notifyDataSetChanged();
-    }
-
-    public void clearCaches() {
-        icons.clear();
-    }
-
-    public void retainIcons(Collection<String> present) {
-        icons.keySet().retainAll(present);
     }
 
     public void cancelPendingLong() {
@@ -237,20 +220,16 @@ public final class AppGridAdapter extends BaseAdapter {
         if (!e.pkg.equals(h.pkg)) {
             h.pkg = e.pkg;
             h.label = e.label;
-            Drawable icon = icons.get(e.pkg);
-            if (icon == null) {
-                icon = e.info.loadIcon(pm);
-                icons.put(e.pkg, icon);
-            }
-            h.img.setImageDrawable(icon);
+            h.img.setImageDrawable(icons.iconOf(e));
+            h.box.setContentDescription(e.label);
             h.hasBg = false;
         }
         if (editable) {
-            boolean hid = hidden.isHidden(e.pkg);
+            boolean hid = host.isHidden(e.pkg);
             h.tv.setText(h.label + (hid ? Texts.of(Texts.HIDDEN_SUFFIX) : ""));
             h.tv.setTextColor(hid ? Style.TEXT_DIM : Style.TEXT_MAIN);
             if (!h.hasBg || !h.bgEdit || h.bgHidden != hid) {
-                h.box.setBackgroundDrawable(style.editCard(hid));
+                h.box.setBackground(style.editCard(hid));
                 h.bgEdit = true;
                 h.bgHidden = hid;
                 h.hasBg = true;
@@ -259,7 +238,7 @@ public final class AppGridAdapter extends BaseAdapter {
             h.tv.setText(h.label);
             h.tv.setTextColor(Style.TEXT_MAIN);
             if (!h.hasBg || h.bgEdit) {
-                h.box.setBackgroundDrawable(style.appCard());
+                h.box.setBackground(style.appCard());
                 h.bgEdit = false;
                 h.hasBg = true;
             }

@@ -6,7 +6,13 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.14.** The launcher is stable and verified on real hardware. Latest changes: 2.0.14
+**Version 2.0.15.** The launcher is stable and verified on real hardware. Latest changes: 2.0.15
+(Google MD3 for TV, Android Engineering, SOLID & MVC audit pass: picture panel split into MVC and
+styled with `Style` MD3 tokens, 4×-supersampled PNG-32 `ic_launcher` and 320×180 `tv_banner`,
+TV manifest features, `PicturePanelActivity` `exported="false"`, `DUMP`-guarded debug broadcasts,
+tabular `tnum` clock digits, `contentDescription`, explicit `setNextFocus*`, `org.json` parsers,
+`ExecutorService` pools, `release()`/`onTrimMemory()`, zero package cycles via root `Deps`,
+`HttpClient`/`IconCache` interfaces, keystore password removed from `build-release.sh`), 2.0.14
 (glass drops, dew and trails reduced by 30%; UI refreshed to Google Material Design 3 for TV:
 20 dp tonal surfaces without loud coloured borders, MD3 TV Focus Ring, grouped header pills,
 8 dp spacing grid, unified 36 dp vertical alignment and dark Material dialogs without touching
@@ -35,9 +41,9 @@ on a `Canvas`.
 
 | Metric | Value |
 |---|---|
-| APK size | **57,815 B** (minified release) |
-| dex size | **83,460 B** after R8 |
-| Source | **5,303** lines of Java (48 files), 0 XML layouts |
+| APK size | **103,034 B** (minified release, incl. PNG-32 icon & TV banner) |
+| dex size | **84,492 B** after R8 |
+| Source | **5,479** lines of Java (53 files), 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
 | Idle CPU | **≈ 0%** (never shows up in `dumpsys cpuinfo`) |
@@ -208,15 +214,17 @@ keytool -genkeypair -keystore my.keystore -alias lite -keyalg RSA -keysize 2048 
 ```
 AndroidManifest.xml                     HOME activity, SOURCE service, permissions
 build.ps1                               build: aapt2 → javac → d8 → zipalign → apksigner
+res/drawable-xhdpi/                     launcher icon (96×96) and Android TV banner (320×180), PNG-32
 res/values/strings.xml                  app name and service description
 res/xml/source_keys.xml                 accessibility service config (key filtering)
-src/com/minihome/tv/MainActivity.java   wiring, keys and app launching (about 520 lines)
-src/com/minihome/tv/core/               styling (Style), labels (Texts), TV/USB/LAN sources (Sources),
-                                        composition root (Deps)
-src/com/minihome/tv/model/              data without behaviour: AppEntry, Weather, Rates
-src/com/minihome/tv/data/               AppCatalog / HiddenApps — interfaces; InstalledAppCatalog / PrefsHiddenApps — implementations;
-                                        CachedRepository — shared cache, threads and TTL
-src/com/minihome/tv/net/                Http (single transport), NetStatus — interface, AndroidNetStatus — implementation
+src/com/minihome/tv/Deps.java           root composition root (0 package cycles)
+src/com/minihome/tv/MainActivity.java   home screen MVC controller
+src/com/minihome/tv/core/               styling (Style), labels (Texts), sources (Sources), AppLauncher
+src/com/minihome/tv/model/              plain data: AppEntry
+src/com/minihome/tv/data/               AppCatalog, HiddenApps, IconCache, LabelResolver;
+                                        InstalledAppCatalog, PrefsHiddenApps, AppIconCache, CachedRepository
+src/com/minihome/tv/net/                HttpClient / Http (transport), NetStatus / AndroidNetStatus
+src/com/minihome/tv/picture/            PictureRepository (MStar DB/API model), PicturePanelView (MD3 view)
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                  WeatherLayer — weather-layer contract; SunLayer — sun;

@@ -1,4 +1,8 @@
 #!/bin/bash
+if [ -z "${KS_PASS:-}" ] && [ -f ".keystore.pass" ]; then
+  KS_PASS=$(tr -d '\r\n' < .keystore.pass)
+fi
+: "${KS_PASS:?Укажите пароль keystore через KS_PASS или локальный файл .keystore.pass}"
 # Релизная (ужатая) сборка MiniHome: aapt2 -> javac -> R8 -> zipalign -> apksigner.
 # Отличие от build.ps1: вместо d8 работает R8 с правилами r8-rules.pro, поэтому код ужат.
 set -e
@@ -55,7 +59,7 @@ print("пересжат до deflate 9")
 PY
 
 "$BT/zipalign.exe" -f 4 "$OUT/with-dex-max.apk" "$OUT/aligned.apk"
-"$BT/apksigner.bat" sign --ks "$KS" --ks-pass pass:litelauncher --out "$P/MiniHome-release.apk" "$OUT/aligned.apk"
+"$BT/apksigner.bat" sign --ks "$KS" --ks-pass pass:"$KS_PASS" --out "$P/MiniHome-release.apk" "$OUT/aligned.apk"
 
 echo "=== итог:"; ls -l "$P/MiniHome-release.apk"
 unzip -l "$P/MiniHome-release.apk" | tail -8

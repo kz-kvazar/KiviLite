@@ -17,7 +17,8 @@ import com.minihome.tv.fx.WeatherBackground;
 /**
  * Главный экран: шапка с курсами, погодой, сетью и часами, ряд плиток,
  * строка с кнопкой скрытых и сетка приложений.
- * Только разметка и показ значений; фон и действия передаются извне (принцип D).
+ * Инкапсулирует внутреннее дерево фокуса (включая переход из сетки на чип скрытых)
+ * и не раскрывает контроллеру внутренние View-узлы (MVC).
  */
 public final class HomeScreen {
 
@@ -36,12 +37,11 @@ public final class HomeScreen {
     private final HeaderBar header;
     private View firstTile;
 
-    public HomeScreen(Context c, Style style, WeatherBackground bg,
-                      HomeGrid.Host gridHost, final Host host) {
+    public HomeScreen(Context c, Style style, WeatherBackground bg, final Host host) {
         root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         background = bg;
-        root.setBackgroundDrawable(background);
+        root.setBackground(background);
         root.setClipChildren(false);
         root.setClipToPadding(false);
 
@@ -54,15 +54,18 @@ public final class HomeScreen {
         tileRow.setPadding(style.dp(28), style.dp(10), style.dp(28), style.dp(8));
         tileRow.setClipChildren(false);
         tileRow.setClipToPadding(false);
+        TileIcon[] tiles = new TileIcon[Sources.TILES.length];
         for (int i = 0; i < Sources.TILES.length; i++) {
             final int idx = i;
             final int accent = Color.parseColor("#" + Sources.TILES[i][2]);
             TileIcon tile = new TileIcon(c, i, accent);
+            tile.setId(View.generateViewId());
+            tiles[i] = tile;
             if (i == 0) firstTile = tile;
             tile.setContentDescription(Sources.label(Sources.TILES[i]));
             tile.setFocusable(true);
             tile.setClickable(true);
-            tile.setBackgroundDrawable(style.tileCard(accent));
+            tile.setBackground(style.tileCard(accent));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, style.dp(76), 1f);
             lp.setMargins(style.dp(8), style.dp(4), style.dp(8), style.dp(4));
             tile.setLayoutParams(lp);
@@ -73,6 +76,12 @@ public final class HomeScreen {
             });
             FocusFx.apply(style, tile, Style.FOCUS_SCALE);
             tileRow.addView(tile);
+        }
+        // Явная горизонтальная цепочка фокуса для предсказуемой D-pad навигации
+        for (int i = 0; i < tiles.length; i++) {
+            if (i > 0) tiles[i].setNextFocusLeftId(tiles[i - 1].getId());
+            if (i + 1 < tiles.length) tiles[i].setNextFocusRightId(tiles[i + 1].getId());
+            tiles[i].setNextFocusUpId(tiles[i].getId());
         }
         root.addView(tileRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -95,6 +104,7 @@ public final class HomeScreen {
         captionRow.addView(captionView, cvp);
 
         hiddenChip = new TextView(c);
+        hiddenChip.setId(View.generateViewId());
         hiddenChip.setTextSize(14f);
         hiddenChip.setTypeface(style.fontMedium());
         hiddenChip.setIncludeFontPadding(false);
@@ -102,7 +112,8 @@ public final class HomeScreen {
         hiddenChip.setFocusable(true);
         hiddenChip.setClickable(true);
         hiddenChip.setPadding(style.dp(16), style.dp(8), style.dp(16), style.dp(8));
-        hiddenChip.setBackgroundDrawable(style.chipCard(Style.ACCENT_OK));
+        hiddenChip.setBackground(style.chipCard(Style.ACCENT_OK));
+        if (tiles.length > 0) hiddenChip.setNextFocusUpId(tiles[tiles.length - 1].getId());
         hiddenChip.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 host.onHiddenChip();
@@ -128,7 +139,16 @@ public final class HomeScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         grid = new HomeGrid(c, style);
-        grid.setHost(gridHost);
+        grid.setHost(new HomeGrid.Host() {
+            @Override
+            public boolean onUpFromFirstRow() {
+                if (hiddenChip.getVisibility() == View.VISIBLE) {
+                    hiddenChip.requestFocus();
+                    return true;
+                }
+                return false;
+            }
+        });
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
 
@@ -142,14 +162,6 @@ public final class HomeScreen {
 
     public WeatherBackground background() {
         return background;
-    }
-
-    public View firstTile() {
-        return firstTile;
-    }
-
-    public TextView hiddenChip() {
-        return hiddenChip;
     }
 
     public void setWeather(int code, String text) {
@@ -169,7 +181,7 @@ public final class HomeScreen {
     }
 
     public void setEditMode(boolean on) {
-        captionView.setText(on ? Texts.HINT[Texts.lang()] : "");
+        captionView.setText(on ? Texts.of(Texts.HINT) : "");
         captionView.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
@@ -178,8 +190,20 @@ public final class HomeScreen {
             hiddenChip.setVisibility(View.GONE);
         } else {
             hiddenChip.setVisibility(View.VISIBLE);
-            hiddenChip.setText(Texts.HIDDEN_CAPTION[Texts.lang()] + " " + n);
+            hiddenChip.setText(Texts.of(Texts.HIDDEN_CAPTION) + " " + n);
         }
+    }
+
+    /** Гарантирует видимый фокус на карточках или верхнем ряду после обновления сетки. */
+    public void ensureFocus(final int appCount) {
+        if (hasUsefulFocus()) return;
+        root.post(new Runnable() {
+            public void run() {
+                if (hasUsefulFocus()) return;
+                if (appCount > 0) grid.focusPosition(0, appCount);
+                else if (firstTile != null) firstTile.requestFocus();
+            }
+        });
     }
 
     public boolean hasUsefulFocus() {

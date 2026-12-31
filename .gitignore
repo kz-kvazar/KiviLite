@@ -31,3 +31,4 @@ work/
 MiniHome-*-good.apk
 MiniHome-release-BROKEN.apk*
 build/
+.keystore.pass

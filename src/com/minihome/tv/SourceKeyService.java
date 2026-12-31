@@ -1,24 +1,23 @@
 package com.minihome.tv;
 
 import android.accessibilityservice.AccessibilityService;
-import android.content.ComponentName;
-import android.content.Intent;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
+import java.io.File;
+import java.io.FileOutputStream;
+
 /**
- * Перехват кнопки SOURCE на пульте.
- *
- * Кнопка приходит в Android как код 255 («неизвестная клавиша»), потому что в раскладке пульта
- * ей не назначено имя. Прошивка параллельно пытается открыть свою вендорскую панель; та программа
- * отключена, поэтому единственный обработчик — мы. Работает поверх любого экрана: служба доступности
- * видит нажатия раньше приложений.
+ * Перехват кнопки SOURCE на пульте (код 255 на KIVI 43UK32G).
+ * Открывает и закрывает {@link PicturePanelActivity} поверх любого экрана.
+ * Не создаёт потоков на каждое нажатие и не наращивает лог-файл на диске.
  */
-public class SourceKeyService extends AccessibilityService {
+public final class SourceKeyService extends AccessibilityService {
+
+    private static final int KEY_SOURCE_TV = 255;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // События экрана не нужны, работаем только с клавишами.
     }
 
     @Override
@@ -27,49 +26,22 @@ public class SourceKeyService extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() != 255) return false;    // прочие клавиши не трогаем и не журналируем
-        note("нажатие SOURCE, действие " + event.getAction());
-        if (event.getAction() != KeyEvent.ACTION_UP) return true;   // поглощаем и нажатие, и отпускание
-
-        if (PicturePanelActivity.visible) {     // панель уже на экране — закрываем
-            PicturePanelActivity.requestClose();
-        } else {
-            openPanel();
+        if (event.getKeyCode() != KEY_SOURCE_TV) return false;
+        if (event.getAction() != KeyEvent.ACTION_UP) return true;
+        try {
+            PicturePanelActivity.toggle(this);
+        } catch (Throwable t) {
+            logLastError("не смог переключить панель: " + t);
         }
         return true;
     }
 
-    /**
-     * Открывает собственную панель. Раньше кнопка пыталась запускать чужой экран телевизора
-     * прямо из службы — а служба работает в фоне, и такие запуски система молча съедает:
-     * в журнале «открыл», на экране ничего. Свой экран запускается всегда, а уже из него
-     * (когда наша программа на переднем плане) открываются вендорские меню.
-     */
-    private void openPanel() {
-        Intent i = new Intent();
-        i.setComponent(new ComponentName(getPackageName(),
-                "com.minihome.tv.PicturePanelActivity"));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(i);
-            note("открыл панель изображения");
-        } catch (Throwable t) {
-            note("не смог открыть панель: " + t);
+    /** Пишет только последнюю ошибку (перезапись файла, try-with-resources). */
+    private void logLastError(String msg) {
+        File f = new File(getFilesDir(), "sourcekey.txt");
+        try (FileOutputStream out = new FileOutputStream(f, false)) {
+            out.write((msg + "\n").getBytes("UTF-8"));
+        } catch (Throwable ignored) {
         }
-    }
-
-    /** Короткий журнал: пишем в отдельном потоке, чтобы не тормозить доставку нажатий. */
-    private void note(final String s) {
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    java.io.FileOutputStream out = new java.io.FileOutputStream(
-                            new java.io.File(getFilesDir(), "sourcekey.txt"), true);
-                    out.write(("[" + new java.util.Date().toString() + "] " + s + "\n").getBytes("UTF-8"));
-                    out.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }).start();
     }
 }

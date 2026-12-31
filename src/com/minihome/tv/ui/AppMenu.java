@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 
 import com.minihome.tv.core.Texts;
-import com.minihome.tv.data.HiddenApps;
 import com.minihome.tv.data.LabelResolver;
 
 import java.util.ArrayList;
@@ -13,25 +12,22 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Контекстное меню приложения и список скрытых.
- * На главном экране разрешены только скрытие и возврат; удаление с пульта отключено.
+ * Контекстное меню приложения и список скрытых (чистый View по MVC).
+ * Не изменяет модель напрямую — передаёт действие контроллеру через {@link Host}.
  */
 public final class AppMenu {
 
-    /** Что меню сообщает экрану. */
+    /** События, которые диалог возвращает контроллеру. */
     public interface Host {
-        /** Состав списка изменился (скрыли или вернули) — перестроить сетку. */
-        void onListChanged();
+        void onToggleHidden(String pkg, boolean wasHidden);
     }
 
     private final Activity activity;
-    private final HiddenApps hidden;
     private final LabelResolver labels;
     private final Host host;
 
-    public AppMenu(Activity activity, HiddenApps hidden, LabelResolver labels, Host host) {
+    public AppMenu(Activity activity, LabelResolver labels, Host host) {
         this.activity = activity;
-        this.hidden = hidden;
         this.labels = labels;
         this.host = host;
     }
@@ -43,19 +39,15 @@ public final class AppMenu {
                 .setTitle(label)
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
-                        if (which == 0) {
-                            if (hid) hidden.show(pkg);
-                            else hidden.hide(pkg);
-                            host.onListChanged();
-                        }
+                        if (which == 0) host.onToggleHidden(pkg, hid);
                     }
                 })
                 .show();
     }
 
-    /** Список скрытых приложений: по нажатию — меню возврата на экран. */
-    public void showHiddenList() {
-        final List<String> pkgs = new ArrayList<String>(hidden.all());
+    /** Список скрытых приложений: получает готовый снимок пакетов из контроллера. */
+    public void showHiddenList(List<String> hiddenPkgs) {
+        final List<String> pkgs = new ArrayList<String>(hiddenPkgs);
         Collections.sort(pkgs);
         final String[] names = new String[pkgs.size()];
         for (int i = 0; i < pkgs.size(); i++) names[i] = labels.labelOf(pkgs.get(i));

@@ -13,21 +13,38 @@ import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
-import com.minihome.tv.core.Style;
 import com.minihome.tv.weather.WeatherEffects;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Фон главного экрана: северное сияние и погодные слои поверх него.
- * Погодные слои передаются извне за контрактом {@link WeatherLayer} (O, D);
- * фоновая сборка кадров сияния использует собственный Paint и Path, поэтому
- * нет гонки с потоком отрисовки UI.
+ * Не зависит от пакета core (цвета фона передаются в конструктор -> 0 циклов пакетов),
+ * сам управляет расписанием кадров анимации (tickAnimation / tickIntervalMs)
+ * и освобождает Bitmap-буферы в release().
  */
 public final class WeatherBackground extends Drawable {
 
     private static final int FRAMES = 20;
     private static final int SCALE = 8;
+    private static final long MOTION_INTERVAL_MS = 33L;
+    private static final long IDLE_INTERVAL_MS = 66L;
+
+    private static final ExecutorService FRAME_EXEC = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "bg-frames");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        }
+    });
 
     private final float density;
+    private final int bgTop;
+    private final int bgBottom;
     private final WeatherLayer[] layers;
     /** Paint только для UI-потока (draw). */
     private final Paint drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
@@ -37,9 +54,13 @@ public final class WeatherBackground extends Drawable {
     private volatile int readyCount;
     private float blend = 1f;
     private int effect = WeatherEffects.PLAIN;
+    private int masterAlpha = 255;
+    private int animTick;
 
-    public WeatherBackground(float density, WeatherLayer[] layers) {
+    public WeatherBackground(float density, int bgTop, int bgBottom, WeatherLayer[] layers) {
         this.density = density;
+        this.bgTop = bgTop;
+        this.bgBottom = bgBottom;
         this.layers = layers;
     }
 
@@ -68,11 +89,13 @@ public final class WeatherBackground extends Drawable {
         } else {
             Bitmap prev = arr[prevIdx];
             if (prev != null && prev != shown && blend < 1f) {
+                drawPaint.setAlpha(masterAlpha);
                 canvas.drawBitmap(shown, null, b, drawPaint);
-                drawPaint.setAlpha((int) (255 * (1f - blend)));
+                drawPaint.setAlpha((int) (masterAlpha * (1f - blend)));
                 canvas.drawBitmap(prev, null, b, drawPaint);
-                drawPaint.setAlpha(255);
+                drawPaint.setAlpha(masterAlpha);
             } else {
+                drawPaint.setAlpha(masterAlpha);
                 canvas.drawBitmap(shown, null, b, drawPaint);
             }
         }
@@ -80,6 +103,30 @@ public final class WeatherBackground extends Drawable {
         if (layer != null) {
             if (layer instanceof BackdropAware) ((BackdropAware) layer).setBackdrop(shown);
             layer.draw(canvas, b);
+        }
+    }
+
+    public boolean hasMotion() {
+        return layerOf(effect) != null;
+    }
+
+    /** Интервал следующего кадра: 30 FPS при осадках, 15 FPS для спокойного сияния. */
+    public long tickIntervalMs() {
+        return hasMotion() ? MOTION_INTERVAL_MS : IDLE_INTERVAL_MS;
+    }
+
+    /**
+     * Один шаг фоновой анимации (сияние + осадки) с единственным invalidateSelf().
+     * Расписание смены кадров инкапсулировано внутри фонового слоя (MVC).
+     */
+    public void tickAnimation() {
+        animTick++;
+        if (hasMotion()) {
+            stepMotionFrame(MOTION_INTERVAL_MS / 1000f, animTick % 18 == 0, animTick % 6 == 0);
+        } else if (animTick % 9 == 0) {
+            nextFrame();
+        } else if (animTick % 3 == 0) {
+            fadeStep();
         }
     }
 
@@ -100,19 +147,7 @@ public final class WeatherBackground extends Drawable {
         invalidateSelf();
     }
 
-    public boolean hasMotion() {
-        return layerOf(effect) != null;
-    }
-
-    public void stepParticles(float dt) {
-        WeatherLayer layer = layerOf(effect);
-        if (layer == null) return;
-        layer.step(dt);
-        invalidateSelf();
-    }
-
-    /** Один шаг анимации (и при необходимости смена кадра сияния) со строго одним invalidateSelf(). */
-    public void stepMotionFrame(float dt, boolean stepGlow, boolean stepFade) {
+    private void stepMotionFrame(float dt, boolean stepGlow, boolean stepFade) {
         if (stepGlow && frames != null) {
             int next = (frameIdx + 1) % FRAMES;
             if (next < readyCount) {
@@ -137,7 +172,22 @@ public final class WeatherBackground extends Drawable {
         invalidateSelf();
     }
 
+    /** Освобождает кэшированные кадры сияния при закрытии Activity. */
+    public void release() {
+        Bitmap[] old = frames;
+        frames = null;
+        readyCount = 0;
+        if (old != null) {
+            for (int i = 0; i < old.length; i++) {
+                if (old[i] != null && !old[i].isRecycled()) {
+                    old[i].recycle();
+                }
+            }
+        }
+    }
+
     private void buildFrames(final int w, final int h) {
+        Bitmap[] previous = frames;
         cacheW = w;
         cacheH = h;
         frameIdx = 0;
@@ -153,7 +203,12 @@ public final class WeatherBackground extends Drawable {
             frames = null;
             return;
         }
-        Thread t = new Thread(new Runnable() {
+        if (previous != null) {
+            for (int i = 0; i < previous.length; i++) {
+                if (previous[i] != null && !previous[i].isRecycled()) previous[i].recycle();
+            }
+        }
+        FRAME_EXEC.execute(new Runnable() {
             public void run() {
                 Paint localPaint = newFramePaint();
                 Path localPath = new Path();
@@ -167,9 +222,7 @@ public final class WeatherBackground extends Drawable {
                     }
                 }
             }
-        }, "bg-frames");
-        t.setPriority(Thread.MIN_PRIORITY);
-        t.start();
+        });
     }
 
     private Bitmap makeFrame(int w, int h, float phase, Paint p, Path path) {
@@ -185,7 +238,7 @@ public final class WeatherBackground extends Drawable {
         float w = b.width(), h = b.height();
 
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(0, b.top, 0, b.bottom, Style.BG_TOP, Style.BG_BOTTOM, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, b.top, 0, b.bottom, bgTop, bgBottom, Shader.TileMode.CLAMP));
         canvas.drawRect(b, p);
         p.setShader(null);
 
@@ -251,14 +304,18 @@ public final class WeatherBackground extends Drawable {
 
     @Override
     public void setAlpha(int alpha) {
+        masterAlpha = Math.max(0, Math.min(255, alpha));
+        invalidateSelf();
     }
 
     @Override
     public void setColorFilter(android.graphics.ColorFilter cf) {
+        drawPaint.setColorFilter(cf);
+        invalidateSelf();
     }
 
     @Override
     public int getOpacity() {
-        return PixelFormat.OPAQUE;
+        return masterAlpha < 255 ? PixelFormat.TRANSLUCENT : PixelFormat.OPAQUE;
     }
 }

@@ -6,7 +6,13 @@
 (MStar / Kivi / Funshion, Android 5–7). Зібраний і перевірений на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версія 2.0.14.** Лаунчер стабільний і перевірений на залізі. Останні зміни: 2.0.14
+**Версія 2.0.15.** Лаунчер стабільний і перевірений на залізі. Останні зміни: 2.0.15
+(ревізія Google MD3 for TV, Engineering, SOLID та MVC: панель зображення розкладено на MVC і
+переведено на MD3 через `Style`, додано 4×-згладжені `ic_launcher` і `tv_banner` 320×180,
+TV-прапори маніфесту, `PicturePanelActivity` `exported="false"`, захист `WX` правом `DUMP`,
+табличні цифри `tnum`, `contentDescription`, `setNextFocus*`, парсери `org.json`, пули `ExecutorService`,
+`release()`/`onTrimMemory()`, 0 циклів пакетів через кореневий `Deps`, `HttpClient`/`IconCache`,
+пароль keystore винесено з `build-release.sh`), 2.0.14
 (краплі, росу й потьоки зменшено на 30 %; оформлення оновлено за Google Material Design 3 for TV:
 тональні поверхні 20 dp без яскравих кольорових рамок, MD3 TV Focus Ring, згруповані капсули
 шапки, 8dp-сітка, єдина вертикальна вісь 36 dp і темні Material-діалоги без зміни логіки та тла), 2.0.13
@@ -32,9 +38,9 @@
 
 | Метрика | Значення |
 |---|---|
-| Розмір APK | **57 815 Б** (стиснутий реліз) |
-| Розмір dex | **83 460 Б** після R8 |
-| Вихідний код | **5 303** рядки Java (48 файлів), 0 XML-розміток |
+| Розмір APK | **103 034 Б** (стиснутий реліз, з іконкою та TV-банером PNG-32) |
+| Розмір dex | **84 492 Б** після R8 |
+| Вихідний код | **5 479** рядків Java (53 файли), 0 XML-розміток |
 | Зовнішні залежності | **немає** (тільки `android.jar`) |
 | Пам'ять на телевізорі | **PSS ≈ 12,0 МБ** (private dirty ≈ 9 МБ) |
 | CPU у простої | **≈ 0%** (у `dumpsys cpuinfo` не з'являється) |
@@ -209,15 +215,17 @@ keytool -genkeypair -keystore my.keystore -alias lite -keyalg RSA -keysize 2048 
 ```
 AndroidManifest.xml                     HOME-активність, служба SOURCE, дозволи
 build.ps1                               збирання: aapt2 → javac → d8 → zipalign → apksigner
+res/drawable-xhdpi/                     іконка (96×96) і Android TV банер (320×180), PNG-32
 res/values/strings.xml                  назва застосунку та опис служби
 res/xml/source_keys.xml                 конфіг служби доступності (перехоплення клавіш)
-src/com/minihome/tv/MainActivity.java   збирання частин, клавіші, запуск застосунків (близько 520 рядків)
-src/com/minihome/tv/core/               оформлення (Style), підписи (Texts), джерела ТБ/USB/Лан (Sources),
-                                        точка складання (Deps)
-src/com/minihome/tv/model/              дані без поведінки: AppEntry, Weather, Rates
-src/com/minihome/tv/data/               AppCatalog / HiddenApps — інтерфейси; InstalledAppCatalog / PrefsHiddenApps — реалізації;
-                                        CachedRepository — спільний кеш, потоки й термін придатності
-src/com/minihome/tv/net/                Http (єдиний транспорт), NetStatus — інтерфейс, AndroidNetStatus — реалізація
+src/com/minihome/tv/Deps.java           точка складання залежностей (корінь, 0 циклів пакетів)
+src/com/minihome/tv/MainActivity.java   контролер головного екрана (MVC Controller)
+src/com/minihome/tv/core/               оформлення (Style), підписи (Texts), джерела (Sources), AppLauncher
+src/com/minihome/tv/model/              дані без поведінки: AppEntry
+src/com/minihome/tv/data/               AppCatalog, HiddenApps, IconCache, LabelResolver;
+                                        InstalledAppCatalog, PrefsHiddenApps, AppIconCache, CachedRepository
+src/com/minihome/tv/net/                HttpClient / Http (транспорт), NetStatus / AndroidNetStatus
+src/com/minihome/tv/picture/            PictureRepository (модель MStar DB/API), PicturePanelView (MD3 View)
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                 WeatherLayer — контракт погодного шару; SunLayer — сонце;

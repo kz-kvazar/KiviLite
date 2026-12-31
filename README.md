@@ -6,7 +6,13 @@
 (MStar / Kivi / Funshion, Android 5–7). Собран и проверен на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версия 2.0.14.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.14
+**Версия 2.0.15.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.15
+(ревизия Google MD3 for TV, Engineering, SOLID и MVC: панель изображения разложена на MVC и
+переведена на MD3 через `Style`, добавлены 4×-сглаженные `ic_launcher` и `tv_banner` 320×180,
+TV-флаги манифеста, `PicturePanelActivity` `exported="false"`, защита `WX` правом `DUMP`,
+`tnum`-часы, `contentDescription`, `setNextFocus*`, `org.json`-парсеры, пулы `ExecutorService`,
+`release()`/`onTrimMemory()`, 0 циклов пакетов через корневой `Deps`, `HttpClient`/`IconCache`,
+пароль keystore вынесен из `build-release.sh`), 2.0.14
 (капли, роса и потёки уменьшены на 30 %; оформление обновлено по Google Material Design 3 for TV:
 тональные поверхности 20 dp без шумных цветных рамок, MD3 TV Focus Ring, сгруппированные капсулы
 шапки, 8dp-сетка, единая вертикальная ось 36 dp и тёмные Material-диалоги без изменения логики и фона), 2.0.13
@@ -34,9 +40,9 @@
 
 | Метрика | Значение |
 |---|---|
-| Размер APK | **57 815 Б** (ужатый релиз) |
-| Размер dex | **83 460 Б** после R8 |
-| Исходный код | **5 303** строки Java (48 файлов), 0 XML-разметок |
+| Размер APK | **103 034 Б** (ужатый релиз, с иконкой и TV-баннером PNG-32) |
+| Размер dex | **84 492 Б** после R8 |
+| Исходный код | **5 479** строк Java (53 файла), 0 XML-разметок |
 | Внешние зависимости | **нет** (только `android.jar`) |
 | Память на телевизоре | **PSS ≈ 12,0 МБ** (кэш фона в 1/8 разрешения) |
 | CPU в простое | **≈ 0%** (в `dumpsys cpuinfo` не появляется) |
@@ -215,15 +221,17 @@ AndroidManifest.xml                     HOME-активность, служба 
 build.ps1                               отладочная сборка: aapt2 → javac → d8 → zipalign → apksigner
 build-release.sh                        ужатый релиз: то же, но вместо d8 — R8 + deflate 9
 r8-rules.pro                            правила ужатия (что нельзя вырезать и переименовывать)
+res/drawable-xhdpi/                     иконка (96×96) и Android TV баннер (320×180), PNG-32
 res/values/strings.xml                  название приложения и описание службы
 res/xml/source_keys.xml                 конфиг службы доступности (перехват клавиш)
-src/com/minihome/tv/MainActivity.java   сборка частей, клавиши, запуск приложений (около 520 строк)
-src/com/minihome/tv/core/               оформление (Style), подписи (Texts), источники ТВ/USB/Лан (Sources),
-                                        точка сборки (Deps)
-src/com/minihome/tv/model/              данные без поведения: AppEntry, Weather, Rates
-src/com/minihome/tv/data/               AppCatalog / HiddenApps — интерфейсы; InstalledAppCatalog / PrefsHiddenApps — реализации;
-                                        CachedRepository — общий кэш, потоки и срок годности
-src/com/minihome/tv/net/                Http (единственный транспорт), NetStatus — интерфейс, AndroidNetStatus — реализация
+src/com/minihome/tv/Deps.java           точка сборки зависимостей (корень, 0 циклов пакетов)
+src/com/minihome/tv/MainActivity.java   контроллер главного экрана (MVC Controller)
+src/com/minihome/tv/core/               оформление (Style), подписи (Texts), источники (Sources), AppLauncher
+src/com/minihome/tv/model/              данные без поведения: AppEntry
+src/com/minihome/tv/data/               AppCatalog, HiddenApps, IconCache, LabelResolver;
+                                        InstalledAppCatalog, PrefsHiddenApps, AppIconCache, CachedRepository
+src/com/minihome/tv/net/                HttpClient / Http (транспорт), NetStatus / AndroidNetStatus
+src/com/minihome/tv/picture/            PictureRepository (модель MStar DB/API), PicturePanelView (MD3 View)
 src/com/minihome/tv/weather/            Weather, WeatherSource, OpenMeteoSource, WeatherEffects, WeatherRepository
 src/com/minihome/tv/rates/              Rates, RatesSource, HttpRatesSource, RatesRepository
 src/com/minihome/tv/fx/                 WeatherLayer — контракт погодного слоя; SunLayer — солнце;

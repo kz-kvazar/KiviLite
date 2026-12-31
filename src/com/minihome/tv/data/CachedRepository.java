@@ -7,29 +7,40 @@ import android.os.Looper;
 
 import com.minihome.tv.net.NetStatus;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+
 /**
- * Общая основа хранилищ с кэшем: последнее известное значение отдаётся сразу,
- * в сеть идём только если данные устарели, обновление попросили принудительно
- * или подключения нет. Наследник описывает только своё: как прочитать кэш,
- * как его записать, как сходить за свежим значением и где у значения метка времени.
- *
- * Потоки и срок годности живут здесь — наследники про них не думают.
+ * Общая основа для кешируемых данных из сети (погода, курсы).
+ * Хранит последнее значение в SharedPreferences, обновляет через общий пул потоков
+ * не чаще срока годности и возвращает результат на главный поток UI.
  */
 public abstract class CachedRepository<T> {
 
-    /** Куда отдавать значение — экран подписывается своим узким слушателем. */
     public interface Sink<T> {
         void onValue(T value);
     }
 
+    private static final ExecutorService IO = Executors.newFixedThreadPool(2, new ThreadFactory() {
+        private int seq;
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "repo-io-" + (++seq));
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY + 1);
+            return t;
+        }
+    });
+
     private final SharedPreferences prefs;
-    private final NetStatus net;
     private final long ttlMs;
+    private final NetStatus net;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
+    private volatile boolean loading;
+    private T current;
     private Sink<T> sink;
-    private volatile T current;
-    private volatile boolean busy;
 
     protected CachedRepository(Context ctx, String prefsName, long ttlMs, NetStatus net) {
         this.prefs = ctx.getApplicationContext().getSharedPreferences(prefsName, Context.MODE_PRIVATE);
@@ -38,63 +49,48 @@ public abstract class CachedRepository<T> {
         this.current = load(prefs);
     }
 
-    public void setSink(Sink<T> s) {
-        sink = s;
+    protected void setSink(Sink<T> sink) {
+        this.sink = sink;
     }
 
-    public T current() {
+    public final T current() {
         return current;
     }
 
-    /**
-     * Показать последнее значение и, если оно устарело, сходить за новым.
-     * Сеть — только при наличии подключения; повторный запрос не запускается,
-     * пока идёт предыдущий.
-     */
-    public void refresh(boolean force) {
-        T shown = current;
-        deliver(shown);
-        long age = System.currentTimeMillis() - (shown == null ? 0L : stamp(shown));
-        if ((!force && age < ttlMs) || busy || !net.online()) return;
-        busy = true;
-        final T previous = shown;
-        Thread t = new Thread(new Runnable() {
+    public final void refresh(boolean force) {
+        if (loading || !net.online()) return;
+        T cur = current;
+        long now = System.currentTimeMillis();
+        if (!force && cur != null && now - stamp(cur) < ttlMs) return;
+        loading = true;
+        final T prev = cur;
+        IO.execute(new Runnable() {
             public void run() {
                 try {
-                    final T value = fetch(previous);
-                    if (value == null) return;
-                    store(prefs, value);
-                    current = value;
-                    ui.post(new Runnable() {
-                        public void run() {
-                            deliver(value);
-                        }
-                    });
+                    final T fresh = fetch(prev);
+                    if (fresh != null) {
+                        store(prefs, fresh);
+                        current = fresh;
+                        ui.post(new Runnable() {
+                            public void run() {
+                                Sink<T> s = sink;
+                                if (s != null) s.onValue(fresh);
+                            }
+                        });
+                    }
                 } catch (Throwable ignored) {
-                    // Нет сети или сервис молчит — остаётся прошлое значение.
                 } finally {
-                    busy = false;
+                    loading = false;
                 }
             }
-        }, "cached-fetch");
-        t.setPriority(Thread.MIN_PRIORITY);
-        t.start();
+        });
     }
 
-    private void deliver(T v) {
-        Sink<T> s = sink;
-        if (s != null) s.onValue(v);
-    }
+    protected abstract T load(SharedPreferences prefs);
 
-    /** Прочитать значение из кэша (null — кэша ещё нет). */
-    protected abstract T load(SharedPreferences p);
+    protected abstract void store(SharedPreferences prefs, T value);
 
-    /** Записать значение в кэш. */
-    protected abstract void store(SharedPreferences p, T v);
-
-    /** Сходить за свежим значением; previous — прошлое значение или null. */
     protected abstract T fetch(T previous) throws Exception;
 
-    /** Метка времени значения — по ней считается срок годности. */
-    protected abstract long stamp(T v);
+    protected abstract long stamp(T value);
 }

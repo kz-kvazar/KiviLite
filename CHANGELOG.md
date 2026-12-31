@@ -1,5 +1,23 @@
 # История версий
 
+## 2.0.15 — 2026-12-31
+
+Приведение приложения к рекомендациям Google (MD3 for TV, Android TV Engineering), SOLID и строгому MVC — без изменения логики, костяка системы и живого фона.
+
+- **MD3 for TV и Android TV UI**:
+  - **Панель изображения (`picture/PicturePanelView`, `PicturePanelActivity`)**: полностью переведена на общие токены `core/Style` (MD3 Dark Surface Container `20 dp`, `14 dp` строки, единый `2.5 dp` Focus Ring, шрифты `sans-serif-medium`, подсказка `14 sp`, табличные цифры `tnum`).
+  - **Иконка и TV-баннер (`res/drawable-xhdpi/ic_launcher.png`, `tv_banner.png`, `AndroidManifest.xml`)**: 4×-сглаженные PNG-32 ресурсы в фирменной палитре KiviLite (`96×96` и `320×180`), объявлены `android:icon`, `android:banner`, `uses-feature touchscreen=false` и `leanback=false`.
+  - **Доступность, типографика и фокус (`ui/HeaderBar`, `ui/HomeScreen`, `ui/AppGridAdapter`)**: табличные цифры (`setFontFeatureSettings("tnum")`) для часов, описания `setContentDescription` для шапки, карточек и панели изображения, явные цепочки фокуса `setNextFocusLeft/Right/Up`.
+- **Android Engineering и безопасность**:
+  - **Манифест и бродкасты**: `PicturePanelActivity` переведена в `android:exported="false"`, отладочные `com.minihome.tv.WX` / `NET_REFRESH` защищены правом `android.permission.DUMP`.
+  - **Ресурсы, память и потоки**: `org.json` вместо ручного regex-парсинга в `OpenMeteoSource` и `HttpRatesSource`; `try-with-resources` и `ExecutorService` в `CachedRepository`, `PictureRepository` (свёртка частых нажатий без блокировки UI-потока) и `SourceKeyService`; освобождение битмапов фона `WeatherBackground.release()` и кэша иконок в `onDestroy()` / `onTrimMemory()`; замена устаревших `View.setBackgroundDrawable` на `setBackground`; удаление утекавшей статической ссылки `PicturePanelActivity.instance`.
+  - **Секреты вне git (`build-release.sh`, `.gitignore`)**: пароль keystore вынесен из скрипта сборки в переменную `KS_PASS` / локальный файл `.keystore.pass`.
+- **SOLID и MVC**:
+  - **0 циклов пакетов (чистый DAG)**: точка сборки `Deps` вынесена в корень `com.minihome.tv.Deps` (устранены циклы `core ↔ data` и `core ↔ fx`).
+  - **SRP + MVC**: монолит `PicturePanelActivity` (~608 строк) разбит на `picture/PictureRepository` (Model), `picture/PicturePanelView` (View) и контроллер `PicturePanelActivity` (~140 строк); `AppMenu` и `AppGridAdapter` стали чистыми View (модель `HiddenApps` изменяет только `MainActivity`); `HomeScreen` инкапсулировал `hiddenChip` и внутренний фокус; `WeatherBackground` инкапсулировал `tickAnimation()` / `tickIntervalMs()`.
+  - **DIP + ISP**: введены интерфейсы `net/HttpClient` и `data/IconCache` (`AppIconCache`), упрощён `AppGridAdapter.Host`, `InstalledAppCatalog` работает строго с `AppEntry`.
+- **Сборка и проверка**: `versionCode=215`, `classes.dex` 84 492 Б, APK 103 034 Б (53 файла, 5 479 строк), 0 предупреждений по UI-deprecation, `aapt badging` и `apksigner verify` подтверждены, APK установлен на ТВ `192.168.1.214:5555`.
+
 ## 2.0.14 — 2026-12-30
 
 Уменьшение капель на 30 % и обновление оформления по рекомендациям Google Material Design 3 for TV (без изменения логики, костяка системы и живого фона).

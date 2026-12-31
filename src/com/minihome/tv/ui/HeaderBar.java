@@ -1,12 +1,15 @@
 package com.minihome.tv.ui;
 
 import android.content.Context;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.minihome.tv.core.Style;
+import com.minihome.tv.core.Texts;
+import com.minihome.tv.net.NetStatus;
 
 /**
  * Шапка экрана в стиле MD3 Top App Bar: сгруппированные тональные капсулы
@@ -16,6 +19,8 @@ import com.minihome.tv.core.Style;
 public final class HeaderBar {
 
     private final LinearLayout bar;
+    private final LinearLayout weatherPill;
+    private final LinearLayout netChip;
     private final TextView clockView;
     private final TextView dateView;
     private final TextView weatherView;
@@ -37,7 +42,8 @@ public final class HeaderBar {
         LinearLayout ratesPill = new LinearLayout(c);
         ratesPill.setOrientation(LinearLayout.HORIZONTAL);
         ratesPill.setGravity(Gravity.CENTER_VERTICAL);
-        ratesPill.setBackgroundDrawable(style.pillSurface());
+        ratesPill.setBackground(style.pillSurface());
+        ratesPill.setContentDescription(Texts.of(Texts.DESC_RATES));
         ratesPill.setPadding(style.dp(16), style.dp(9), style.dp(18), style.dp(9));
 
         for (int i = 0; i < 4; i++) {
@@ -69,10 +75,11 @@ public final class HeaderBar {
         bar.addView(leftSlot, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // Погода: синхронизированная по высоте MD3-капсула (значок + температура, без города).
-        LinearLayout weatherPill = new LinearLayout(c);
+        weatherPill = new LinearLayout(c);
         weatherPill.setOrientation(LinearLayout.HORIZONTAL);
         weatherPill.setGravity(Gravity.CENTER_VERTICAL);
-        weatherPill.setBackgroundDrawable(style.pillSurface());
+        weatherPill.setBackground(style.pillSurface());
+        weatherPill.setContentDescription(Texts.of(Texts.DESC_WEATHER));
         weatherPill.setPadding(style.dp(14), 0, style.dp(16), 0);
 
         weatherIcon = new WeatherIcon(c);
@@ -94,9 +101,9 @@ public final class HeaderBar {
         bar.addView(weatherPill, wrp);
 
         // Сеть: MD3-капсула той же высоты 44 dp.
-        LinearLayout netChip = new LinearLayout(c);
+        netChip = new LinearLayout(c);
         netChip.setGravity(Gravity.CENTER);
-        netChip.setBackgroundDrawable(style.pillSurface());
+        netChip.setBackground(style.pillSurface());
         netChip.setPadding(style.dp(12), 0, style.dp(12), 0);
         netView = new NetIcon(c);
         netChip.addView(netView, new LinearLayout.LayoutParams(style.dp(34), style.dp(28)));
@@ -105,7 +112,7 @@ public final class HeaderBar {
         np.setMargins(0, 0, style.dp(20), 0);
         bar.addView(netChip, np);
 
-        // Часы и дата справа: чистая MD3 Display/Label иерархия.
+        // Часы и дата справа: чистая MD3 Display/Label иерархия, табличные цифры (tnum).
         LinearLayout timeCol = new LinearLayout(c);
         timeCol.setOrientation(LinearLayout.VERTICAL);
         timeCol.setGravity(Gravity.RIGHT);
@@ -115,6 +122,7 @@ public final class HeaderBar {
         clockView.setTextSize(48f);
         clockView.setTypeface(style.fontMedium());
         clockView.setIncludeFontPadding(false);
+        if (Build.VERSION.SDK_INT >= 21) clockView.setFontFeatureSettings("tnum");
         clockView.setShadowLayer(style.dp(3f), 0, style.dp(1f), Style.SHADOW);
         clockView.setGravity(Gravity.RIGHT);
         timeCol.addView(clockView);
@@ -141,6 +149,7 @@ public final class HeaderBar {
     public void setWeather(int code, String text) {
         weatherIcon.setCode(code);
         weatherView.setText(text);
+        weatherPill.setContentDescription(Texts.of(Texts.DESC_WEATHER) + " " + text);
     }
 
     public void setRates(String usd, String eur, String btc, String eth) {
@@ -157,5 +166,8 @@ public final class HeaderBar {
 
     public void setNetKind(int kind) {
         netView.set(kind);
+        String[] desc = kind == NetStatus.ETHERNET ? Texts.DESC_NET_ETH
+                : (kind == NetStatus.WIFI ? Texts.DESC_NET_WIFI : Texts.DESC_NET_NONE);
+        netChip.setContentDescription(Texts.of(desc));
     }
 }

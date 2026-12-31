@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
-import com.minihome.tv.core.Sources;
 import com.minihome.tv.model.AppEntry;
 
 import java.util.ArrayList;
@@ -17,13 +16,14 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Каталог установленных приложений через PackageManager. Подписи кэшируются
- * и отдаются также по узкому контракту {@link LabelResolver}.
+ * Каталог установленных приложений через PackageManager.
+ * Список исключаемых пакетов передаётся извне (без зависимости от core -> нет цикла пакетов).
  */
 public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
 
     private final Context ctx;
     private final PackageManager pm;
+    private final HashSet<String> skip = new HashSet<String>();
     private final HashMap<String, String> labels = new HashMap<String, String>();
     private final HashMap<String, String> lowerNames = new HashMap<String, String>();
     private final Comparator<AppEntry> byName = new Comparator<AppEntry>() {
@@ -35,9 +35,12 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
         }
     };
 
-    public InstalledAppCatalog(Context ctx) {
+    public InstalledAppCatalog(Context ctx, String[] skipPackages) {
         this.ctx = ctx.getApplicationContext();
         this.pm = this.ctx.getPackageManager();
+        if (skipPackages != null) {
+            Collections.addAll(this.skip, skipPackages);
+        }
     }
 
     @Override
@@ -53,7 +56,7 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
             ResolveInfo ri = found.get(i);
             if (ri == null || ri.activityInfo == null) continue;
             String p = ri.activityInfo.packageName;
-            if (self.equals(p) || isSkipped(p)) continue;
+            if (self.equals(p) || skip.contains(p)) continue;
             String label = labelOf(p, ri);
             out.add(new AppEntry(p, label, ri));
             present.add(p);
@@ -86,12 +89,5 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
         }
         if (!lowerNames.containsKey(pkg)) lowerNames.put(pkg, label.toLowerCase(Locale.ROOT));
         return label;
-    }
-
-    private static boolean isSkipped(String pkg) {
-        for (int i = 0; i < Sources.SKIP.length; i++) {
-            if (Sources.SKIP[i].equals(pkg)) return true;
-        }
-        return false;
     }
 }
