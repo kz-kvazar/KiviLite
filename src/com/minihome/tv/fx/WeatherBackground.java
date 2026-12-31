@@ -46,6 +46,7 @@ public final class WeatherBackground extends Drawable {
     private final int bgTop;
     private final int bgBottom;
     private final WeatherLayer[] layers;
+    private final WeatherLayer holidayOverlay;
     /** Paint только для UI-потока (draw). */
     private final Paint drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
 
@@ -54,14 +55,21 @@ public final class WeatherBackground extends Drawable {
     private volatile int readyCount;
     private float blend = 1f;
     private int effect = WeatherEffects.PLAIN;
+    private boolean holidayActive;
     private int masterAlpha = 255;
     private int animTick;
 
     public WeatherBackground(float density, int bgTop, int bgBottom, WeatherLayer[] layers) {
+        this(density, bgTop, bgBottom, layers, null);
+    }
+
+    public WeatherBackground(float density, int bgTop, int bgBottom,
+                             WeatherLayer[] layers, WeatherLayer holidayOverlay) {
         this.density = density;
         this.bgTop = bgTop;
         this.bgBottom = bgBottom;
         this.layers = layers;
+        this.holidayOverlay = holidayOverlay;
     }
 
     private int dp(float v) {
@@ -104,10 +112,13 @@ public final class WeatherBackground extends Drawable {
             if (layer instanceof BackdropAware) ((BackdropAware) layer).setBackdrop(shown);
             layer.draw(canvas, b);
         }
+        if (holidayActive && holidayOverlay != null) {
+            holidayOverlay.draw(canvas, b);
+        }
     }
 
     public boolean hasMotion() {
-        return layerOf(effect) != null;
+        return layerOf(effect) != null || (holidayActive && holidayOverlay != null);
     }
 
     /** Интервал следующего кадра: 30 FPS при осадках, 15 FPS для спокойного сияния. */
@@ -161,6 +172,7 @@ public final class WeatherBackground extends Drawable {
         }
         WeatherLayer layer = layerOf(effect);
         if (layer != null) layer.step(dt);
+        if (holidayActive && holidayOverlay != null) holidayOverlay.step(dt);
         invalidateSelf();
     }
 
@@ -169,6 +181,14 @@ public final class WeatherBackground extends Drawable {
         effect = e;
         WeatherLayer layer = layerOf(e);
         if (layer != null) layer.reset();
+        invalidateSelf();
+    }
+
+    /** Включает или выключает праздничный слой поверх текущей погоды (например, салют 1 января). */
+    public void setHolidayOverlayActive(boolean active) {
+        if (holidayActive == active) return;
+        holidayActive = active;
+        if (holidayOverlay != null) holidayOverlay.reset();
         invalidateSelf();
     }
 

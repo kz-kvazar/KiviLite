@@ -13,6 +13,7 @@ import com.minihome.tv.data.IconCache;
 import com.minihome.tv.data.InstalledAppCatalog;
 import com.minihome.tv.data.LabelResolver;
 import com.minihome.tv.data.PrefsHiddenApps;
+import com.minihome.tv.fx.FireworksLayer;
 import com.minihome.tv.fx.GlassDrops;
 import com.minihome.tv.fx.Precipitation;
 import com.minihome.tv.fx.SunLayer;
@@ -64,6 +65,7 @@ final class Deps {
         layers[WeatherEffects.SUN] = new SunLayer();
         layers[WeatherEffects.RAIN] = Precipitation.rain(new GlassDrops());
         layers[WeatherEffects.SNOW] = Precipitation.snow();
-        background = new WeatherBackground(style.density(), Style.BG_TOP, Style.BG_BOTTOM, layers);
+        background = new WeatherBackground(style.density(), Style.BG_TOP, Style.BG_BOTTOM,
+                layers, new FireworksLayer());
     }
 }

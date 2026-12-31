@@ -31,6 +31,13 @@ public final class WeatherEffects {
         return (m == SNOW_FROM_MONTH && d >= SNOW_FROM_DAY) || (m == SNOW_TO_MONTH && d <= SNOW_TO_DAY);
     }
 
+    /** Новогодний фейерверк идёт весь день 1 января (00:00–23:59). */
+    public static boolean isNewYearDay() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        return c.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY
+                && c.get(java.util.Calendar.DAY_OF_MONTH) == 1;
+    }
+
     private WeatherEffects() {
     }
 }

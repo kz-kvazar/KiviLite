@@ -86,6 +86,7 @@ public final class MainActivity extends Activity implements
     private String lastSignature;
     private long lastMenuAt;
     private int forcedEffect = -1;
+    private int forcedFireworks = -1;
 
     private final Runnable bgTick = new Runnable() {
         public void run() {
@@ -123,6 +124,7 @@ public final class MainActivity extends Activity implements
                 applyLocaleChange();
             }
             updateClock();
+            updateHolidayEffects();
             updateNet();
             weatherRepo.refresh(false);
             ratesRepo.refresh(false);
@@ -135,14 +137,20 @@ public final class MainActivity extends Activity implements
             if (i == null) return;
             String act = i.getAction();
             if (ACTION_WX_DEBUG.equals(act)) {
-                int e = i.getIntExtra("e", -1);
-                forcedEffect = e;
-                WeatherBackground bg = screen.background();
-                if (e >= 0) {
-                    bg.setEffect(e);
-                } else {
-                    Weather w = weatherRepo.current();
-                    bg.setEffect(w == null ? WeatherEffects.PLAIN : WeatherEffects.forCode(w.code));
+                if (i.hasExtra("e")) {
+                    int e = i.getIntExtra("e", -1);
+                    forcedEffect = e;
+                    WeatherBackground bg = screen.background();
+                    if (e >= 0) {
+                        bg.setEffect(e);
+                    } else {
+                        Weather w = weatherRepo.current();
+                        bg.setEffect(w == null ? WeatherEffects.PLAIN : WeatherEffects.forCode(w.code));
+                    }
+                }
+                if (i.hasExtra("fw")) {
+                    forcedFireworks = i.getIntExtra("fw", -1);
+                    updateHolidayEffects();
                 }
             } else if (ACTION_NET_REFRESH.equals(act)) {
                 updateNet();
@@ -198,6 +206,7 @@ public final class MainActivity extends Activity implements
         showRates(ratesRepo.current());
         loadApps();
         updateClock();
+        updateHolidayEffects();
         updateNet();
         registerReceivers();
     }
@@ -233,6 +242,7 @@ public final class MainActivity extends Activity implements
         }
         resetClockFormats();
         updateClock();
+        updateHolidayEffects();
         updateNet();
         loadApps();
         weatherRepo.refresh(false);
@@ -433,6 +443,19 @@ public final class MainActivity extends Activity implements
     private void updateClock() {
         clockDate.setTime(System.currentTimeMillis());
         screen.setClock(timeFormat.format(clockDate), dateFormat.format(clockDate));
+    }
+
+    /** Включает салют 1 января весь день (00:00–23:59) и обновляет сезонный снег на смене даты. */
+    private void updateHolidayEffects() {
+        boolean fw = forcedFireworks >= 0 ? (forcedFireworks > 0) : WeatherEffects.isNewYearDay();
+        screen.background().setHolidayOverlayActive(fw);
+        if (forcedEffect < 0) {
+            Weather w = weatherRepo.current();
+            int eff = w == null
+                    ? (WeatherEffects.inSnowSeason() ? WeatherEffects.SNOW : WeatherEffects.PLAIN)
+                    : WeatherEffects.forCode(w.code);
+            screen.background().setEffect(eff);
+        }
     }
 
     private void updateNet() {
