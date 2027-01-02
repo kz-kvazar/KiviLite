@@ -2,6 +2,7 @@ package com.minihome.tv.ui;
 
 import android.content.Context;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,6 +19,7 @@ import com.minihome.tv.net.NetStatus;
 public final class HeaderBar {
 
     private final LinearLayout bar;
+    private final LinearLayout ratesPill;
     private final LinearLayout weatherPill;
     private final LinearLayout netChip;
     private final TextView clockView;
@@ -28,6 +30,7 @@ public final class HeaderBar {
     private final TextView[] rateViews = new TextView[4];
     private final String[] lastRates = new String[4];
     private String lastTime, lastDate, lastWeatherText;
+    private int lastWeatherCode = Integer.MIN_VALUE;
     private int lastNetKind = -1;
 
     public HeaderBar(Context c, Style style) {
@@ -41,7 +44,7 @@ public final class HeaderBar {
         leftSlot.setOrientation(LinearLayout.HORIZONTAL);
         leftSlot.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
 
-        LinearLayout ratesPill = new LinearLayout(c);
+        ratesPill = new LinearLayout(c);
         ratesPill.setOrientation(LinearLayout.HORIZONTAL);
         ratesPill.setGravity(Gravity.CENTER_VERTICAL);
         ratesPill.setBackground(style.pillSurface());
@@ -58,6 +61,7 @@ public final class HeaderBar {
             rateBox.setLayoutParams(rbp);
 
             CoinIcon icon = new CoinIcon(c, i);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             rateBox.addView(icon, new LinearLayout.LayoutParams(style.dp(22), style.dp(22)));
 
             TextView rv = new TextView(c);
@@ -83,8 +87,10 @@ public final class HeaderBar {
         weatherPill.setBackground(style.pillSurface());
         weatherPill.setContentDescription(Texts.of(Texts.DESC_WEATHER));
         weatherPill.setPadding(style.dp(14), 0, style.dp(16), 0);
+        weatherPill.setVisibility(View.GONE);
 
         weatherIcon = new WeatherIcon(c);
+        weatherIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         weatherPill.addView(weatherIcon, new LinearLayout.LayoutParams(style.dp(32), style.dp(32)));
 
         weatherView = new TextView(c);
@@ -108,6 +114,7 @@ public final class HeaderBar {
         netChip.setBackground(style.pillSurface());
         netChip.setPadding(style.dp(12), 0, style.dp(12), 0);
         netView = new NetIcon(c);
+        netView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         netChip.addView(netView, new LinearLayout.LayoutParams(style.dp(34), style.dp(28)));
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, style.dp(44));
@@ -152,12 +159,34 @@ public final class HeaderBar {
     }
 
     public void setWeather(int code, String text) {
-        weatherIcon.setCode(code);
         String t = text == null ? "" : text;
-        if (!t.equals(lastWeatherText)) {
+        boolean has = code >= 0 || !t.isEmpty();
+        int vis = has ? View.VISIBLE : View.GONE;
+        if (weatherPill.getVisibility() != vis) {
+            weatherPill.setVisibility(vis);
+        }
+        weatherIcon.setCode(code);
+        if (code != lastWeatherCode || !t.equals(lastWeatherText)) {
+            lastWeatherCode = code;
             lastWeatherText = t;
             weatherView.setText(t);
-            weatherPill.setContentDescription(Texts.of(Texts.DESC_WEATHER) + " " + t);
+            weatherPill.setContentDescription(t.isEmpty()
+                    ? Texts.of(Texts.DESC_WEATHER)
+                    : Texts.of(Texts.DESC_WEATHER) + " " + t);
+        }
+    }
+
+    /** Обновляет локализованные описания TalkBack после смены системного языка. */
+    public void refreshLocale() {
+        ratesPill.setContentDescription(Texts.of(Texts.DESC_RATES));
+        String wt = lastWeatherText == null ? "" : lastWeatherText;
+        weatherPill.setContentDescription(wt.isEmpty()
+                ? Texts.of(Texts.DESC_WEATHER)
+                : Texts.of(Texts.DESC_WEATHER) + " " + wt);
+        if (lastNetKind >= 0) {
+            String[] desc = lastNetKind == NetStatus.ETHERNET ? Texts.DESC_NET_ETH
+                    : (lastNetKind == NetStatus.WIFI ? Texts.DESC_NET_WIFI : Texts.DESC_NET_NONE);
+            netChip.setContentDescription(Texts.of(desc));
         }
     }
 

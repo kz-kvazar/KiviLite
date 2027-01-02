@@ -37,7 +37,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
     private static final float RUN_THRESHOLD = 0.86f;         // выше -> тяжёлая стекающая капля
 
     private final Random rnd = new Random();
-    private final Paint paint = new Paint();
+    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect dst = new Rect();
     // Предвыделенный массив вершин для drawBitmapMesh (1 колонка -> 2 вершины на узел -> 4 float).
     private final float[] meshVerts = new float[(TRAIL + 1) * 4];
@@ -70,15 +70,16 @@ public final class GlassDrops implements DropSurface, BackdropAware {
     private final float[] msize = new float[MICROS];
     private final float[] mlife = new float[MICROS];
     private final float[] mlifeMax = new float[MICROS];
-    private final byte[] mvar = new byte[MICROS];
+
+    // Кэш цвета преломления (каустики) для неподвижных капель в рамках текущего кадра сияния
+    private final int[] tRefrColor = new int[TRACES];
+    private final int[] tRefrGen = new int[TRACES];
 
     private int traceHead;
     private int microHead;
     private int screenW = 1920, screenH = 1080;
-    private Bitmap backdrop;
     private Bitmap cachedBackdrop;
-    private int[] backdropPixels;
-    private int backdropW, backdropH;
+    private int backdropGen;
 
     private final Bitmap[] runDrops = new Bitmap[3];
     private final Bitmap[] beadDrops = new Bitmap[2];
@@ -88,27 +89,18 @@ public final class GlassDrops implements DropSurface, BackdropAware {
 
     @Override
     public void setBackdrop(Bitmap backdrop) {
-        this.backdrop = backdrop;
         if (backdrop == null || backdrop == cachedBackdrop || backdrop.isRecycled()) return;
-        int bw = backdrop.getWidth(), bh = backdrop.getHeight();
-        if (bw <= 1 || bh <= 1) return;
-        int need = bw * bh;
-        if (backdropPixels == null || backdropPixels.length < need) {
-            backdropPixels = new int[need];
-        }
-        backdrop.getPixels(backdropPixels, 0, bw, 0, 0, bw, bh);
-        backdropW = bw;
-        backdropH = bh;
+        if (backdrop.getWidth() <= 1 || backdrop.getHeight() <= 1) return;
+        // Храним только ссылку на текущий кадр сияния: вместо буфера int[240*135] (130 КБ) и копирования
+        // 32 400 пикселей на UI-потоке читаем ~15 точек getPixel() при смене backdropGen.
         cachedBackdrop = backdrop;
+        backdropGen++;
     }
 
     @Override
     public void release() {
         cachedBackdrop = null;
-        backdrop = null;
-        backdropPixels = null;
-        backdropW = 0;
-        backdropH = 0;
+        backdropGen++;
         recycleAll(runDrops);
         recycleAll(beadDrops);
         microDrop = recycleOne(microDrop);
@@ -154,6 +146,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         tlifeMax[i] = life;
         tHold[i] = 0.16f + rnd.nextFloat() * 0.40f;
         tRun[i] = 0f;
+        tRefrGen[i] = -1;
         tn[i] = 1;
         int base = i * TRAIL;
         trailX[base] = x;
@@ -180,7 +173,6 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         float life = 9.0f + rnd.nextFloat() * 6.5f;
         mlife[idx] = life;
         mlifeMax[idx] = life;
-        mvar[idx] = (byte) (rnd.nextBoolean() ? 1 : 0);
     }
 
     private int pickSlot() {
@@ -315,10 +307,10 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         if (runDrops[0] == null || beadDrops[0] == null || microDrop == null || causticMask == null || wetStreakBmp == null) return;
 
         paint.setStyle(Paint.Style.FILL);
-        paint.setFilterBitmap(true);
         paint.setColor(0xFFFFFFFF);
 
         // 0. Слой мелкой росы/конденсата на стекле.
+        int lastAlpha = -1;
         for (int m = 0; m < MICROS; m++) {
             float l = mlife[m];
             if (l <= 0f) continue;
@@ -328,7 +320,11 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             int sz = Math.max(4, (int) msize[m]);
             int x0 = (int) mx[m] - sz / 2;
             int y0 = (int) my[m] - sz / 2;
-            paint.setAlpha((int) (205 * k));
+            int a = (int) (205 * k);
+            if (a != lastAlpha) {
+                paint.setAlpha(a);
+                lastAlpha = a;
+            }
             dst.set(x0, y0, x0 + sz, y0 + sz);
             canvas.drawBitmap(microDrop, null, dst, paint);
         }
@@ -366,7 +362,14 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             canvas.drawBitmap(sp, null, dst, paint);
 
             // Насыщенная цветная каустика-рефракция в нижней трети капли (цвет сияния ВЫШЕ неё).
-            int refrCol = sampleRefractedColor(tx[i], ty[i] - dh * 1.6f);
+            int refrCol;
+            if (tRefrGen[i] != backdropGen || (tMobile[i] && tvyCur[i] > 1.5f)) {
+                refrCol = sampleRefractedColor(tx[i], ty[i] - dh * 1.6f);
+                tRefrColor[i] = refrCol;
+                tRefrGen[i] = backdropGen;
+            } else {
+                refrCol = tRefrColor[i];
+            }
             paint.setColor(refrCol);
             paint.setAlpha((int) (112 * k));
             int cw = (int) (dw * 0.64f);
@@ -378,7 +381,6 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         }
 
         paint.setColor(0xFFFFFFFF);
-        paint.setFilterBitmap(false);
         paint.setAlpha(255);
     }
 
@@ -429,16 +431,17 @@ public final class GlassDrops implements DropSurface, BackdropAware {
         }
     }
 
-    /** Берёт цвет фона сияния из кэшированного int[]-буфера (0 JNI-вызовов в draw() и 0 аллокаций). */
+    /** Берёт цвет фона сияния напрямую из кадра (кэшируется в tRefrColor[i] до следующей смены backdropGen). */
     private int sampleRefractedColor(float sx, float sy) {
-        int[] px = backdropPixels;
-        int bw = backdropW, bh = backdropH;
-        if (px == null || bw <= 1 || bh <= 1) return 0xFF8CD8FF;
+        Bitmap bm = cachedBackdrop;
+        if (bm == null || bm.isRecycled()) return 0xFF8CD8FF;
+        int bw = bm.getWidth(), bh = bm.getHeight();
+        if (bw <= 1 || bh <= 1) return 0xFF8CD8FF;
         int bx = (int) (sx * bw / Math.max(1, screenW));
         int by = (int) (sy * bh / Math.max(1, screenH));
         if (bx < 0) bx = 0; else if (bx >= bw) bx = bw - 1;
         if (by < 0) by = 0; else if (by >= bh) by = bh - 1;
-        int c = px[by * bw + bx];
+        int c = bm.getPixel(bx, by);
         int r = (c >> 16) & 0xFF;
         int g = (c >> 8) & 0xFF;
         int b = c & 0xFF;
@@ -461,7 +464,7 @@ public final class GlassDrops implements DropSurface, BackdropAware {
             causticMask = buildCausticMask(32, 22);
             wetStreakBmp = buildWetStreakBitmap(32, 128);
         } catch (Throwable ignored) {
-            runDrops[0] = null;
+            release();
         }
     }
 

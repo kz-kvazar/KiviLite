@@ -49,6 +49,7 @@ public final class Style {
     private Drawable.ConstantState focusState;
     private Drawable.ConstantState cardAppState, cardEditState, cardEditHiddenState;
     private Drawable.ConstantState pillState;
+    private Drawable.ConstantState panelRowState;
 
     public Style(Context c) {
         density = c.getResources().getDisplayMetrics().density;
@@ -129,13 +130,27 @@ public final class Style {
     public Drawable chipCard(int accent) {
         int restFill = 0xCC18262A;
         int restStroke = (accent & 0x00FFFFFF) | 0x66000000;
-        Drawable focus = buildFocusSurface(PILL_RADIUS_DP, 2.2f);
+        Drawable.ConstantState focusCs = buildFocusSurface(PILL_RADIUS_DP, 2.2f).getConstantState();
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, focus);
-        s.addState(new int[]{android.R.attr.state_pressed}, focus);
-        s.addState(new int[]{android.R.attr.state_selected}, focus);
+        s.addState(new int[]{android.R.attr.state_focused}, focusCs.newDrawable());
+        s.addState(new int[]{android.R.attr.state_pressed}, focusCs.newDrawable());
+        s.addState(new int[]{android.R.attr.state_selected}, focusCs.newDrawable());
         s.addState(new int[]{}, rounded(restFill, restStroke, 1f, PILL_RADIUS_DP));
         return s;
+    }
+
+    /** Строка панели изображения MD3 for TV: StateListDrawable без пересоздания фонов при навигации. */
+    public Drawable panelRowCard() {
+        if (panelRowState == null) {
+            Drawable.ConstantState focusCs = buildFocusSurface(14f, 2.5f).getConstantState();
+            StateListDrawable s = new StateListDrawable();
+            s.addState(new int[]{android.R.attr.state_focused}, focusCs.newDrawable());
+            s.addState(new int[]{android.R.attr.state_pressed}, focusCs.newDrawable());
+            s.addState(new int[]{android.R.attr.state_selected}, focusCs.newDrawable());
+            s.addState(new int[]{}, rounded(0x661C273A, 0x1FD8E6FA, 1f, 14f));
+            panelRowState = s.getConstantState();
+        }
+        return panelRowState.newDrawable();
     }
 
     /** Карточка приложения в сетке: чистая MD3 Surface Container. */
@@ -164,11 +179,11 @@ public final class Style {
     private Drawable buildEditCard(boolean hidden) {
         int accent = hidden ? ACCENT_OK : ACCENT_EDIT;
         int restStroke = (accent & 0x00FFFFFF) | 0xCC000000;
-        Drawable focus = rounded(0xEE1F3A36, FOCUS_RING, 3f, CARD_RADIUS_DP);
+        Drawable.ConstantState focusCs = rounded(0xEE1F3A36, FOCUS_RING, 3f, CARD_RADIUS_DP).getConstantState();
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, focus);
-        s.addState(new int[]{android.R.attr.state_pressed}, focus);
-        s.addState(new int[]{android.R.attr.state_selected}, focus);
+        s.addState(new int[]{android.R.attr.state_focused}, focusCs.newDrawable());
+        s.addState(new int[]{android.R.attr.state_pressed}, focusCs.newDrawable());
+        s.addState(new int[]{android.R.attr.state_selected}, focusCs.newDrawable());
         s.addState(new int[]{}, rounded(CARD, restStroke, 2f, CARD_RADIUS_DP));
         return s;
     }

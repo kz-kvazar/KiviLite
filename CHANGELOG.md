@@ -1,5 +1,51 @@
 # История версий
 
+## 2.0.20 — 2027-01-02
+
+Сквозная ревизия всех 54 Java-файлов (правки в 25 файлах), `AndroidManifest.xml`, R8 и сборки на ошибки, нелогичности, гонки, оптимизацию и соответствие требованиям Google по дизайну (MD3 for TV / D-pad / TalkBack) и кодингу (Google Java Style):
+
+- **Ошибки, гонки и регрессии**:
+  - Восстановлена обработка `ACTION_REFRESH` (`com.minihome.tv.action.REFRESH`) и `onNewIntent()` в `MainActivity` — кнопка «Обновить» на вендорской панели Kivi снова принудительно обновляет погоду и курсы (регрессия с 2.0.15).
+  - Исправлен баг `+999°` в `MainActivity.showWeather()` при `!w.hasData()` (`Weather.NO_TEMP = 999`); без данных капсула погоды скрывается (`View.GONE`), при этом сезонный снег сохраняется через `WeatherEffects.forCode(-1)`.
+  - Устранена гонка `Bitmap.recycle()` в `WeatherBackground` (`scheduleRecycle()` в том же FIFO `FRAME_EXEC`, проверка `isRecycled()` и отмены кадра); при ошибках создания спрайтов `FireworksLayer`, `GlassDrops`, `Precipitation` корректно освобождают уже созданные `Bitmap`.
+  - В `CachedRepository` исправлен «вечно свежий» кэш при переводе часов ТВ назад (`age >= 0L`), поля `current`/`sink` стали `volatile`, счётчик потоков — `AtomicInteger`.
+  - В `AndroidNetStatus` (API 23+) добавлена проверка `NET_CAPABILITY_INTERNET`, в `PrefsHiddenApps` — `getApplicationContext()` и защита от `null`, в `TvAppLauncher` — null/bounds-проверки.
+  - В `TileIcon` (значок «Приложения») включён `Paint.Style.STROKE` на время рисования антенн робота — ранее при `FILL` линии антенн не рисовались.
+  - В `Style.chipCard()` и `buildEditCard()` состояния `StateListDrawable` получают отдельные `newDrawable()`, чтобы не делить мутабельное состояние одного `Drawable`.
+  - В `PictureRepository.nudge()` подсветка (`TvPictureManager.setBacklight`) больше не блокируется при `pm == null`; добавлены синхронизация `values`, `volatile srcType/modeType` и безопасные `getColumnIndex() >= 0`.
+  - Устранено двойное открытие контекстного меню при удержании `OK` в `AppGridAdapter`; `MainActivity.pkgReceiver` игнорирует `ACTION_PACKAGE_REMOVED` с `EXTRA_REPLACING`.
+- **Оптимизация (0 аллокаций в горячих путях)**:
+  - `WeatherBackground.draw()` больше не создаёт `new Path()` в fallback (0 аллокаций в `draw()/onDraw()/step()` по всей кодовой базе).
+  - `GlassDrops` кэширует цвет каустики неподвижных капель (`tRefrColor`/`tRefrGen`) на кадр сияния; `Precipitation` дедуплицирует `paint.setAlpha()`, распределяет группы `(index * GROUPS) / count` и исправляет `respawnOffset()` для снега (24 dp вместо 240 dp).
+  - `PicturePanelView` переведена на `Style.panelRowCard()` (`StateListDrawable`) — 0 аллокаций `LayerDrawable`/`GradientDrawable` при переключении фокуса; `HomeScreen` переиспользует общие `tileOutline` и `tileFocus`; `HomeGrid` переиспользует `focusTask`/`focusChildTask`.
+  - `MainActivity.rescheduleBgTick(force)` не сбрасывает бегущий таймер анимации на минутном тике, `onLayoutChange` постит `fitRowsTask` вместо синхронного `fitRows()` внутри layout pass; `onDestroy()` чистит коллбэки `Handler` и `grid`.
+- **Дизайн Google TV / MD3 / A11y и Google Java Style**:
+  - Самозамыкание D-pad-фокуса на крайних элементах: верхние плитки, `hiddenChip`, все строки `PicturePanelView` (влево/вправо/верх/низ).
+  - TalkBack: декоративные/дочерние view помечены `IMPORTANT_FOR_ACCESSIBILITY_NO`, описания `HeaderBar` обновляются в `refreshLocale()`.
+  - Локализованная сортировка приложений (`Collator` по `Texts.locale()`) в `InstalledAppCatalog` и `AppMenu.showHiddenList()`; проверка `isFinishing() || isDestroyed()` в `AppMenu` и `PicturePanelActivity`.
+  - Единые константы вместо магических чисел (`NetStatus.NONE/ETHERNET/WIFI`, `WeatherEffects.isSun/isRain/isSnow/isStorm`, `PicturePanelActivity.KEY_SOURCE_TV`, `StandardCharsets.UTF_8`, `Calendar.DECEMBER/JANUARY`); удалены мёртвые `TYPE_PEONY`, `mvar`, `backdrop`, `Holder.lastScale` и неиспользуемое `WRITE_SECURE_SETTINGS` из `AndroidManifest.xml`.
+  - Строгая проверка `javac -Xlint:deprecation,unchecked,fallthrough,empty,finally,overrides -Werror`: 0 предупреждений.
+- **Уменьшение APK (−36.9%), RAM и CPU**:
+  - **APK**: `111 226 → 70 197 Б` (−41 029 Б / −36.9%), `classes.dex`: `100 836 → 95 808 Б` (−5 028 Б / −5.0%):
+    - `ic_launcher` (`9 321 → 2 942 Б`) и `tv_banner` (`34 006 → 4 806 Б`) переведены из PNG-32 в WebP (q=82, method=6, visPSNR 38.0 / 41.6 dB; −35 579 Б).
+    - В `build-release.sh`: `javac -g:none`, `aapt2 optimize --shorten-resource-paths --collapse-resource-names --deduplicate-entry-values`, перепаковка ZIP с deflate 9 (STORED для `resources.arsc` и `.webp`, детерминированные заголовки) и `apksigner` v1+v2 без лишних v3/v4/idsig (провал ниже 4096-байтного порога APK Signing Block).
+    - В `r8-rules.pro`: сужены `-keep` точек входа до `<init>()`, добавлены `-repackageclasses ''` и `-allowaccessmodification`.
+    - Вынесена общая фабрика пулов `core/Threads.java`; из `PictureRepository` и `SourceKeyService` убрана запись отладочных файлов (`picpanel.txt`/`sourcekey.txt`) на флеш ТВ.
+  - **RAM**:
+    - `WeatherBackground.makeFrame()`: кадры сияния переведены с `ARGB_8888` на `RGB_565` (−50% RAM и GPU texture bandwidth на Mali-450: 2.59 → 1.30 МБ на 20 кадров; при статичных слоях в памяти держатся только 2 активных кадра вместо всех 20).
+    - `MainActivity.onTrimMemory()`: при уходе в фон (`>= TRIM_MEMORY_UI_HIDDEN`) освобождаются кадры фона (`screen.background().release()`), а `icons.clear()` очищается только при реальном дефиците памяти (`RUNNING_LOW`/`RUNNING_CRITICAL`/`>= BACKGROUND`).
+    - `Precipitation.makeFlake()`: спрайты снежинок переведены в `ALPHA_8` (−75% RAM) с окраской через `Style.tint()`.
+    - `FireworksLayer`: 6 битмапов вспышек `flashGlow` (`64×64 ARGB_8888`, 98 КБ) заменены на один `ALPHA_8` `flashMask` (4 КБ, −96% RAM).
+    - `GlassDrops`: удалён буфер `int[240*135] backdropPixels` (−130 КБ RAM) и копирование 32 400 пикселей на UI-потоке каждые 594 мс — каустика берёт ~15 точек через `cachedBackdrop.getPixel()` при смене `backdropGen`.
+    - `AppIconCache`: ужесточён порог даунскейла иконок до строгого `w <= maxPx && h <= maxPx` (78 dp).
+    - Все фоновые пулы (`CachedRepository`, `PictureRepository`, `WeatherBackground`) переведены на `Threads.pool()` с `allowCoreThreadTimeOut(true)` — 0 висящих потоков и их стеков в простое.
+  - **CPU / GPU**:
+    - `GlassDrops` и `Precipitation`: `Paint.FILTER_BITMAP_FLAG` задаётся в конструкторе вместо переключений в кадре, добавлен батчинг `lastAlpha`.
+    - `PictureRepository`: кэширование `Method[] nudgeMethods` (без повторного `Class.forName`/`getMethod`), `saveCached()` перенесён с UI-потока в фоновый `flushTask` с 80 мс debounce.
+    - `WeatherBackground`: при статичных слоях не запускает бегущий тик анимации.
+- **Сборка**:
+  - `versionCode=220`, `classes.dex` 95 808 Б, APK 70 197 Б (55 файлов, 6 789 строк, 0 циклов пакетов, 0 unused imports, 0 dead private members, 0 аллокаций в `draw()/step()`), `apksigner verify` (v1 + v2) и `aapt2 dump badging` OK.
+
 ## 2.0.19 — 2026-12-31
 
 Оптимизация рендеринга, запуска, кэшей и перерисовок UI (без изменения логики, костяка системы и живого фона):

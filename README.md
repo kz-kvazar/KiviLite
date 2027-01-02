@@ -6,7 +6,13 @@
 (MStar / Kivi / Funshion, Android 5–7). Собран и проверен на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версия 2.0.19.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.19
+**Версия 2.0.20.** Лаунчер стабилен и проверен на железе. Последние изменения: 2.0.20
+(сквозная ревизия 55 файлов + сжатие APK/RAM/CPU: APK `111 226 → 70 197 Б` (−36.9%), `classes.dex` `95 808 Б`,
+WebP-иконка/баннер, `aapt2 optimize`, `javac -g:none`, фон сияния в `RGB_565` (−50% RAM/bandwidth),
+`ALPHA_8` для снежинок и вспышек салюта, удаление `backdropPixels` 130 КБ в `GlassDrops`,
+`allowCoreThreadTimeOut` через `core/Threads`, восстановлен `ACTION_REFRESH`, исправлены `+999°`,
+гонка `Bitmap.recycle()`, антенны `TileIcon`, потокобезопасность `CachedRepository`/`PictureRepository`,
+`StateListDrawable` панели изображения, `Collator`-сортировка, границы D-pad и TalkBack, `javac -Xlint -Werror`), 2.0.19
 (оптимизация и ускорение работы: адаптивная частота кадров `198 мс` для статичных слоёв и `33 мс` для движения,
 кэш шейдеров `SunLayer`, кэш пикселей фона и `Math.sqrt` в `GlassDrops`, SoA и группировка спрайтов в `Precipitation`,
 кэш каталога приложений и даунскейл крупных иконок до `78 dp`, снятие overdraw окна и `LAYER_TYPE_SOFTWARE` в иконках шапки,
@@ -50,9 +56,9 @@ TV-флаги манифеста, `PicturePanelActivity` `exported="false"`, з�
 
 | Метрика | Значение |
 |---|---|
-| Размер APK | **111 226 Б** (ужатый релиз, с иконкой и TV-баннером PNG-32) |
-| Размер dex | **98 256 Б** после R8 |
-| Исходный код | **6 544** строки Java (54 файла), 0 XML-разметок |
+| Размер APK | **70 197 Б** (ужатый релиз, с иконкой и TV-баннером WebP) |
+| Размер dex | **95 808 Б** после R8 |
+| Исходный код | **6 789** строк Java (55 файлов), 0 XML-разметок |
 | Внешние зависимости | **нет** (только `android.jar`) |
 | Память на телевизоре | **PSS ≈ 12,0 МБ** (кэш фона в 1/8 разрешения) |
 | CPU в простое | **≈ 0%** (в `dumpsys cpuinfo` не появляется) |
@@ -231,7 +237,7 @@ AndroidManifest.xml                     HOME-активность, служба 
 build.ps1                               отладочная сборка: aapt2 → javac → d8 → zipalign → apksigner
 build-release.sh                        ужатый релиз: то же, но вместо d8 — R8 + deflate 9
 r8-rules.pro                            правила ужатия (что нельзя вырезать и переименовывать)
-res/drawable-xhdpi/                     иконка (96×96) и Android TV баннер (320×180), PNG-32
+res/drawable-xhdpi/                     иконка (96×96) и Android TV баннер (320×180), WebP
 res/values/strings.xml                  название приложения и описание службы
 res/xml/source_keys.xml                 конфиг службы доступности (перехват клавиш)
 src/com/minihome/tv/Deps.java           точка сборки зависимостей (корень, 0 циклов пакетов)

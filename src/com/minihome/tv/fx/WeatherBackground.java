@@ -2,6 +2,7 @@ package com.minihome.tv.fx;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
 import android.graphics.ComposeShader;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -15,9 +16,9 @@ import android.graphics.drawable.Drawable;
 
 import com.minihome.tv.weather.WeatherEffects;
 
+import com.minihome.tv.core.Threads;
+
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Фон главного экрана: северное сияние и погодные слои поверх него.
@@ -45,15 +46,7 @@ public final class WeatherBackground extends Drawable {
     };
     private static final float[] CURTAIN_FADE_STOPS = {0f, 0.30f, 0.62f, 0.86f, 1f};
 
-    private static final ExecutorService FRAME_EXEC = Executors.newSingleThreadExecutor(new ThreadFactory() {
-        @Override
-        public Thread newThread(Runnable r) {
-            Thread t = new Thread(r, "bg-frames");
-            t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
-            return t;
-        }
-    });
+    private static final ExecutorService FRAME_EXEC = Threads.pool(1, 15L, Thread.MIN_PRIORITY, "bg-frames");
 
     private final float density;
     private final int bgTop;
@@ -61,8 +54,8 @@ public final class WeatherBackground extends Drawable {
     private final WeatherLayer[] layers;
     private final BackdropAware[] backdropTargets;
     private final WeatherLayer holidayOverlay;
-    /** Paint только для UI-потока (draw). */
-    private final Paint drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    /** Paint только для UI-потока (draw): без лишнего ANTI_ALIAS для прямоугольных drawBitmap/drawRect. */
+    private final Paint drawPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
 
     private volatile Bitmap[] frames;
     private int cacheW, cacheH, frameIdx, prevIdx;
@@ -107,16 +100,21 @@ public final class WeatherBackground extends Drawable {
     @Override
     public void draw(Canvas canvas) {
         Rect b = getBounds();
-        if (frames == null || cacheW != b.width() || cacheH != b.height()) {
-            buildFrames(b.width(), b.height());
+        int bw = b.width(), bh = b.height();
+        if (bw <= 1 || bh <= 1) return;
+        if (frames == null || cacheW != bw || cacheH != bh) {
+            buildFrames(bw, bh);
         }
         Bitmap[] arr = frames;
-        Bitmap shown = arr == null ? null : arr[frameIdx];
-        if (shown == null) {
-            paintBackground(canvas, b, 0f, drawPaint, new Path());
+        Bitmap shown = (arr != null && frameIdx < arr.length) ? arr[frameIdx] : null;
+        if (shown == null || shown.isRecycled()) {
+            drawPaint.setShader(null);
+            drawPaint.setColor(bgTop);
+            drawPaint.setAlpha(masterAlpha);
+            canvas.drawRect(b, drawPaint);
         } else {
-            Bitmap prev = arr[prevIdx];
-            if (prev != null && prev != shown && blend < 1f) {
+            Bitmap prev = prevIdx < arr.length ? arr[prevIdx] : null;
+            if (prev != null && !prev.isRecycled() && prev != shown && blend < 1f) {
                 drawPaint.setAlpha(masterAlpha);
                 canvas.drawBitmap(shown, null, b, drawPaint);
                 drawPaint.setAlpha((int) (masterAlpha * (1f - blend)));
@@ -170,14 +168,16 @@ public final class WeatherBackground extends Drawable {
         if (next >= readyCount) return;
         prevIdx = frameIdx;
         frameIdx = next;
-        blend = 0f;
+        // Сразу 1/3 вместо 0: убираем впустую перерисовываемый кадр со 100% overdraw prev поверх shown,
+        // а на 3-м тике (blend=1) рисуем только один drawBitmap(shown) (-33% полноэкранных заливок).
+        blend = 1f / 3f;
         invalidateSelf();
     }
 
     public void fadeStep() {
         if (blend >= 1f) return;
-        blend += 1f / 4f;
-        if (blend > 1f) blend = 1f;
+        blend += 1f / 3f;
+        if (blend >= 0.99f) blend = 1f;
         invalidateSelf();
     }
 
@@ -187,11 +187,11 @@ public final class WeatherBackground extends Drawable {
             if (next < readyCount) {
                 prevIdx = frameIdx;
                 frameIdx = next;
-                blend = 0f;
+                blend = 1f / 3f;
             }
         } else if (stepFade && blend < 1f) {
-            blend += 1f / 4f;
-            if (blend > 1f) blend = 1f;
+            blend += 1f / 3f;
+            if (blend >= 0.99f) blend = 1f;
         }
         WeatherLayer layer = layerOf(effect);
         if (layer != null) layer.step(dt);
@@ -201,6 +201,8 @@ public final class WeatherBackground extends Drawable {
 
     public void setEffect(int e) {
         if (e == effect || e < 0 || e >= layers.length) return;
+        WeatherLayer prev = layerOf(effect);
+        if (prev != null) prev.release();
         effect = e;
         WeatherLayer layer = layerOf(e);
         if (layer != null) layer.reset();
@@ -211,7 +213,10 @@ public final class WeatherBackground extends Drawable {
     public void setHolidayOverlayActive(boolean active) {
         if (holidayActive == active) return;
         holidayActive = active;
-        if (holidayOverlay != null) holidayOverlay.reset();
+        if (holidayOverlay != null) {
+            if (active) holidayOverlay.reset();
+            else holidayOverlay.release();
+        }
         invalidateSelf();
     }
 
@@ -220,17 +225,32 @@ public final class WeatherBackground extends Drawable {
         Bitmap[] old = frames;
         frames = null;
         readyCount = 0;
-        if (old != null) {
-            for (int i = 0; i < old.length; i++) {
-                if (old[i] != null && !old[i].isRecycled()) {
-                    old[i].recycle();
-                }
-            }
-        }
+        cacheW = 0;
+        cacheH = 0;
+        scheduleRecycle(old);
         for (int i = 0; i < layers.length; i++) {
             if (layers[i] != null) layers[i].release();
         }
         if (holidayOverlay != null) holidayOverlay.release();
+    }
+
+    /**
+     * Освобождение старого массива кадров выполняется в том же FIFO-исполнителе FRAME_EXEC,
+     * что и рендер — исключает гонку recycle() с ещё рисующимся в фоне кадром.
+     */
+    private static void scheduleRecycle(final Bitmap[] old) {
+        if (old == null) return;
+        FRAME_EXEC.execute(new Runnable() {
+            @Override
+            public void run() {
+                for (int i = 0; i < old.length; i++) {
+                    if (old[i] != null && !old[i].isRecycled()) {
+                        old[i].recycle();
+                    }
+                    old[i] = null;
+                }
+            }
+        });
     }
 
     private void buildFrames(final int w, final int h) {
@@ -248,21 +268,24 @@ public final class WeatherBackground extends Drawable {
             readyCount = 1;
         } catch (Throwable t) {
             frames = null;
+            scheduleRecycle(previous);
             return;
         }
-        if (previous != null) {
-            for (int i = 0; i < previous.length; i++) {
-                if (previous[i] != null && !previous[i].isRecycled()) previous[i].recycle();
-            }
-        }
+        scheduleRecycle(previous);
         FRAME_EXEC.execute(new Runnable() {
+            @Override
             public void run() {
                 Paint localPaint = newFramePaint();
                 Path localPath = new Path();
                 for (int i = 1; i < FRAMES; i++) {
                     if (frames != target) return;
                     try {
-                        target[i] = makeFrame(w, h, i / (float) FRAMES, localPaint, localPath);
+                        Bitmap bm = makeFrame(w, h, i / (float) FRAMES, localPaint, localPath);
+                        if (frames != target) {
+                            if (bm != null && !bm.isRecycled()) bm.recycle();
+                            return;
+                        }
+                        target[i] = bm;
                         readyCount = i + 1;
                     } catch (Throwable e) {
                         return;
@@ -273,8 +296,9 @@ public final class WeatherBackground extends Drawable {
     }
 
     private Bitmap makeFrame(int w, int h, float phase, Paint p, Path path) {
+        // Непрозрачный фон сияния в RGB_565: -50% RAM (2.59 -> 1.30 МБ) и -50% GPU texture bandwidth на Mali-450.
         Bitmap bm = Bitmap.createBitmap(
-                Math.max(1, w / SCALE), Math.max(1, h / SCALE), Bitmap.Config.ARGB_8888);
+                Math.max(1, w / SCALE), Math.max(1, h / SCALE), Bitmap.Config.RGB_565);
         Canvas c = new Canvas(bm);
         c.scale(1f / SCALE, 1f / SCALE);
         paintBackground(c, new Rect(0, 0, w, h), phase, p, path);
@@ -354,7 +378,7 @@ public final class WeatherBackground extends Drawable {
     }
 
     @Override
-    public void setColorFilter(android.graphics.ColorFilter cf) {
+    public void setColorFilter(ColorFilter cf) {
         drawPaint.setColorFilter(cf);
         invalidateSelf();
     }

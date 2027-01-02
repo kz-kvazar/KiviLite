@@ -4,12 +4,14 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
+import com.minihome.tv.net.NetStatus;
+
 /**
  * Значок сети: кабель, Wi-Fi или «нет сети».
  */
 public final class NetIcon extends IconView {
 
-    private int kind = 0;
+    private int kind = NetStatus.NONE;
 
     NetIcon(Context c) {
         super(c);
@@ -30,7 +32,7 @@ public final class NetIcon extends IconView {
         Paint p = paint;
         cv.scale(0.86f, 0.86f, w * 0.5f, h * 0.5f);
 
-        if (kind == 2) {
+        if (kind == NetStatus.ETHERNET) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(3f, h * 0.17f));
             p.setColor(0xFF4FD08A);
@@ -52,7 +54,7 @@ public final class NetIcon extends IconView {
             return;
         }
 
-        if (kind == 1) {
+        if (kind == NetStatus.WIFI) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(3f, h * 0.14f));
             p.setColor(0xFF4FD08A);

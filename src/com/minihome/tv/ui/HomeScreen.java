@@ -2,12 +2,15 @@ package com.minihome.tv.ui;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
+import android.widget.ListAdapter;
 import android.widget.TextView;
 
 import com.minihome.tv.core.Sources;
@@ -68,6 +71,7 @@ public final class HomeScreen {
         tileRow.setClipToPadding(false);
         tiles = new TileIcon[Sources.TILES.length];
         View.OnKeyListener numpadOk = new View.OnKeyListener() {
+            @Override
             public boolean onKey(View v, int code, KeyEvent ev) {
                 if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
                     if (ev.getAction() == KeyEvent.ACTION_UP) {
@@ -79,7 +83,7 @@ public final class HomeScreen {
                 return false;
             }
         };
-        android.view.ViewOutlineProvider tileOutline = android.os.Build.VERSION.SDK_INT >= 21
+        ViewOutlineProvider tileOutline = Build.VERSION.SDK_INT >= 21
                 ? FocusFx.roundOutline(style) : null;
         View.OnFocusChangeListener tileFocus = FocusFx.listener(style, Style.FOCUS_SCALE);
         for (int i = 0; i < Sources.TILES.length; i++) {
@@ -97,6 +101,7 @@ public final class HomeScreen {
             lp.setMargins(style.dp(8), style.dp(4), style.dp(8), style.dp(4));
             tile.setLayoutParams(lp);
             tile.setOnClickListener(new View.OnClickListener() {
+                @Override
                 public void onClick(View v) {
                     host.onTileClick(idx);
                 }
@@ -105,10 +110,10 @@ public final class HomeScreen {
             FocusFx.apply(tileOutline, tileFocus, tile);
             tileRow.addView(tile);
         }
-        // Явная горизонтальная цепочка фокуса для предсказуемой D-pad навигации
+        // Явная горизонтальная цепочка фокуса с самозамыканием краёв (Google TV D-pad Guidelines)
         for (int i = 0; i < tiles.length; i++) {
-            if (i > 0) tiles[i].setNextFocusLeftId(tiles[i - 1].getId());
-            if (i + 1 < tiles.length) tiles[i].setNextFocusRightId(tiles[i + 1].getId());
+            tiles[i].setNextFocusLeftId(i > 0 ? tiles[i - 1].getId() : tiles[i].getId());
+            tiles[i].setNextFocusRightId(i + 1 < tiles.length ? tiles[i + 1].getId() : tiles[i].getId());
             tiles[i].setNextFocusUpId(tiles[i].getId());
         }
         root.addView(tileRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -142,12 +147,16 @@ public final class HomeScreen {
         hiddenChip.setPadding(style.dp(16), style.dp(8), style.dp(16), style.dp(8));
         hiddenChip.setBackground(style.chipCard(Style.ACCENT_OK));
         if (tiles.length > 0) hiddenChip.setNextFocusUpId(tiles[tiles.length - 1].getId());
+        hiddenChip.setNextFocusLeftId(hiddenChip.getId());
+        hiddenChip.setNextFocusRightId(hiddenChip.getId());
         hiddenChip.setOnClickListener(new View.OnClickListener() {
+            @Override
             public void onClick(View v) {
                 host.onHiddenChip();
             }
         });
         hiddenChip.setOnKeyListener(new View.OnKeyListener() {
+            @Override
             public boolean onKey(View v, int code, KeyEvent ev) {
                 if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
                     if (ev.getAction() == KeyEvent.ACTION_UP) {
@@ -158,7 +167,7 @@ public final class HomeScreen {
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_DOWN && ev.getAction() == KeyEvent.ACTION_DOWN) {
                     v.playSoundEffect(SoundEffectConstants.NAVIGATION_DOWN);
-                    android.widget.ListAdapter a = grid.getAdapter();
+                    ListAdapter a = grid.getAdapter();
                     grid.focusPosition(grid.getSelectedItemPosition(), a == null ? 0 : a.getCount());
                     return true;
                 }
@@ -239,6 +248,7 @@ public final class HomeScreen {
 
     /** Обновляет локализованные подписи плиток и панелей после смены языка системы. */
     public void refreshLocale(boolean editMode, int hiddenCount) {
+        header.refreshLocale();
         for (int i = 0; i < tiles.length; i++) {
             tiles[i].setContentDescription(Sources.label(Sources.TILES[i]));
             tiles[i].invalidate();

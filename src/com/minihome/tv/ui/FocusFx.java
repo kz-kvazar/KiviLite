@@ -9,7 +9,7 @@ import com.minihome.tv.core.Style;
 
 /**
  * Подсветка элемента под курсором по MD3 for TV: скруглённый контур,
- * аппаратная тень elevation (2 dp -> 10 dp) и точное увеличение из центра.
+ * аппаратная тень elevation (0 dp в покое -> 8 dp в фокусе) и точное увеличение из центра.
  * Без анимаций — по требованию владельца: увеличение и тень ставятся сразу.
  */
 public final class FocusFx {
@@ -39,6 +39,7 @@ public final class FocusFx {
     public static View.OnFocusChangeListener listener(final Style style, final float scale) {
         final float elev = style.dp(8);
         return new View.OnFocusChangeListener() {
+            @Override
             public void onFocusChange(View view, boolean has) {
                 if (Build.VERSION.SDK_INT >= 21) {
                     view.setElevation(has ? elev : 0f);

@@ -6,7 +6,13 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.19.** The launcher is stable and verified on real hardware. Latest changes: 2.0.19
+**Version 2.0.20.** The launcher is stable and verified on real hardware. Latest changes: 2.0.20
+(full 55-file audit + APK/RAM/CPU shrink: APK `111,226 → 70,197 B` (−36.9%), `classes.dex` `95,808 B`,
+WebP icon/banner, `aapt2 optimize`, `javac -g:none`, `RGB_565` aurora frames (−50% RAM/bandwidth),
+`ALPHA_8` snow & firework flash sprites, removed `130 KB` `backdropPixels` in `GlassDrops`,
+`allowCoreThreadTimeOut` via `core/Threads`, restored `ACTION_REFRESH`, fixed `+999°`, `Bitmap.recycle()` race,
+`TileIcon` antennas, thread-safety in `CachedRepository`/`PictureRepository`, `StateListDrawable` panel rows,
+`Collator` sorting, D-pad edge containment & TalkBack polish, strict `javac -Xlint -Werror`), 2.0.19
 (performance & startup optimization: adaptive frame cadence `198 ms` for static layers / `33 ms` for motion,
 `SunLayer` shader cache, `GlassDrops` backdrop pixel cache & `Math.sqrt`, `Precipitation` SoA & sprite batching,
 app catalog cache & `78 dp` icon downscaling, zero window overdraw, removed `LAYER_TYPE_SOFTWARE` from header icons,
@@ -51,9 +57,9 @@ on a `Canvas`.
 
 | Metric | Value |
 |---|---|
-| APK size | **111,226 B** (minified release, incl. PNG-32 icon & TV banner) |
-| dex size | **98,256 B** after R8 |
-| Source | **6,544** lines of Java (54 files), 0 XML layouts |
+| APK size | **70,197 B** (minified release, incl. WebP icon & TV banner) |
+| dex size | **95,808 B** after R8 |
+| Source | **6,789** lines of Java (55 files), 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
 | Idle CPU | **≈ 0%** (never shows up in `dumpsys cpuinfo`) |
@@ -224,7 +230,7 @@ keytool -genkeypair -keystore my.keystore -alias lite -keyalg RSA -keysize 2048 
 ```
 AndroidManifest.xml                     HOME activity, SOURCE service, permissions
 build.ps1                               build: aapt2 → javac → d8 → zipalign → apksigner
-res/drawable-xhdpi/                     launcher icon (96×96) and Android TV banner (320×180), PNG-32
+res/drawable-xhdpi/                     launcher icon (96×96) and Android TV banner (320×180), WebP
 res/values/strings.xml                  app name and service description
 res/xml/source_keys.xml                 accessibility service config (key filtering)
 src/com/minihome/tv/Deps.java           root composition root (0 package cycles)

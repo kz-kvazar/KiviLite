@@ -29,10 +29,14 @@ print("манифест для релиза:", "ApiProbeActivity убран" if 
 PY
 
 "$BT/aapt2.exe" compile --dir "$P/res" -o "$OUT/res.zip"
-"$BT/aapt2.exe" link -o "$OUT/unsigned.apk" -I "$AJAR" --manifest "$OUT/AndroidManifest.release.xml" \
+"$BT/aapt2.exe" link -o "$OUT/linked.apk" -I "$AJAR" --manifest "$OUT/AndroidManifest.release.xml" \
   -R "$OUT/res.zip" --auto-add-overlay --java "$OUT/gen"
 
-"$J/bin/javac" -encoding UTF-8 --release 8 -nowarn -cp "$AJAR" -d "$OUT/classes" \
+# Схлопываем имена ресурсов и укорачиваем пути res/ (обновляет AndroidManifest.xml и resources.arsc синхронно).
+"$BT/aapt2.exe" optimize --shorten-resource-paths --collapse-resource-names --deduplicate-entry-values \
+  -o "$OUT/unsigned.apk" "$OUT/linked.apk"
+
+"$J/bin/javac" -g:none -encoding UTF-8 --release 8 -nowarn -cp "$AJAR" -d "$OUT/classes" \
   $(find "$P/src" "$OUT/gen" -name '*.java' ! -name 'ApiProbeActivity.java')
 
 ( cd "$OUT/classes" && "$J/bin/jar" cf "$OUT/in.jar" . )
@@ -45,7 +49,8 @@ ls -l "$OUT/dex"
 cp "$OUT/unsigned.apk" "$OUT/with-dex.apk"
 ( cd "$OUT/dex" && "$J/bin/jar" uf "$OUT/with-dex.apk" classes.dex )
 
-# Максимальное сжатие архива (deflate 9): подпись ставится уже после этой операции.
+# Максимальное сжатие архива (deflate 9): resources.arsc и .webp/.png оставляем STORED (быстрый mmap/декод),
+# а classes.dex, AndroidManifest.xml и XML жмём deflate level 9. Подпись ставится уже после этой операции.
 python - "$OUT" <<'PY'
 import sys, zipfile
 out = sys.argv[1]
@@ -53,13 +58,20 @@ src, dst = out + "/with-dex.apk", out + "/with-dex-max.apk"
 zin = zipfile.ZipFile(src)
 zout = zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9)
 for it in zin.infolist():
-    zout.writestr(it, zin.read(it.filename))
+    data = zin.read(it.filename)
+    stored = it.filename == "resources.arsc" or it.filename.endswith((".webp", ".png"))
+    ct = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+    zi = zipfile.ZipInfo(it.filename)
+    zi.compress_type = ct
+    zout.writestr(zi, data, compress_type=ct, compresslevel=9)
 zout.close(); zin.close()
 print("пересжат до deflate 9")
 PY
 
 "$BT/zipalign.exe" -f 4 "$OUT/with-dex-max.apk" "$OUT/aligned.apk"
-"$BT/apksigner.bat" sign --ks "$KS" --ks-pass pass:"$KS_PASS" --out "$P/MiniHome-release.apk" "$OUT/aligned.apk"
+"$BT/apksigner.bat" sign --v3-signing-enabled false --v4-signing-enabled false \
+  --ks "$KS" --ks-pass pass:"$KS_PASS" --out "$P/MiniHome-release.apk" "$OUT/aligned.apk"
+rm -f "$P/MiniHome-release.apk.idsig"
 
 echo "=== итог:"; ls -l "$P/MiniHome-release.apk"
 unzip -l "$P/MiniHome-release.apk" | tail -8

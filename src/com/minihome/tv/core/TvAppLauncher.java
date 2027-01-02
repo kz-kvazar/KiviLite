@@ -21,6 +21,7 @@ public final class TvAppLauncher implements AppLauncher {
 
     @Override
     public String openApp(AppEntry e) {
+        if (e == null || e.info == null || e.info.activityInfo == null) return "invalid entry";
         Intent i = new Intent(Intent.ACTION_MAIN);
         i.addCategory(e.leanback ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER);
         i.setComponent(new ComponentName(e.pkg, e.info.activityInfo.name));
@@ -35,6 +36,7 @@ public final class TvAppLauncher implements AppLauncher {
 
     @Override
     public String openTile(int index) {
+        if (index < 0 || index >= Sources.TILES.length) return "invalid tile: " + index;
         String[] tile = Sources.TILES[index];
         if (Sources.TV_PACKAGE.equals(tile[0])) switchToTv();
         Intent i = new Intent(Intent.ACTION_MAIN);

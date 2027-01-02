@@ -8,12 +8,11 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import com.minihome.tv.core.Threads;
+
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Модель панели изображения (MVC Model / SRP): кэш в SharedPreferences, чтение и запись
@@ -42,14 +41,7 @@ public final class PictureRepository {
     };
     private static final String AUTHORITY = "content://mstar.tv.usersetting/picmode_setting";
 
-    private static final ExecutorService EXEC = Executors.newSingleThreadExecutor(new ThreadFactory() {
-        @Override
-        public Thread newThread(Runnable r) {
-            Thread t = new Thread(r, "picpanel-io");
-            t.setDaemon(true);
-            return t;
-        }
-    });
+    private static final ExecutorService EXEC = Threads.pool(1, 30L, Thread.NORM_PRIORITY, "picpanel-io");
 
     private final Context app;
     private final SharedPreferences prefs;
@@ -60,12 +52,15 @@ public final class PictureRepository {
     private boolean flushScheduled;
 
     private Object pm;
-    private int srcType = 1;
-    private int modeType = 0;
+    private Object tvPm;
+    private final Method[] nudgeMethods = new Method[COUNT];
+    private volatile int srcType = 1;
+    private volatile int modeType = 0;
     private volatile boolean touched;
     private volatile boolean loading;
 
     private final Runnable flushTask = new Runnable() {
+        @Override
         public void run() {
             try { Thread.sleep(80L); } catch (InterruptedException ignored) {}
             while (true) {
@@ -83,6 +78,7 @@ public final class PictureRepository {
                 for (int i = 0; i < COUNT; i++) {
                     if ((mask & (1 << i)) != 0) applyHardware(i, snap[i]);
                 }
+                saveCached();
             }
         }
     };
@@ -114,7 +110,6 @@ public final class PictureRepository {
                 needSchedule = true;
             }
         }
-        saveCached();
         if (needSchedule) EXEC.execute(flushTask);
         return v;
     }
@@ -124,25 +119,27 @@ public final class PictureRepository {
         if (loading) return;
         loading = true;
         EXEC.execute(new Runnable() {
+            @Override
             public void run() {
-                final StringBuilder report = new StringBuilder(256);
                 final int[] fresh;
                 try {
-                    findManager(report);
-                    fresh = readValues(report);
-                } catch (Throwable t) {
-                    report.append("ошибка чтения: ").append(t).append('\n');
-                    writeLog(report.toString());
+                    findManager();
+                    fresh = readValues();
+                } catch (Throwable ignored) {
                     loading = false;
                     return;
                 }
-                writeLog(report.toString());
                 ui.post(new Runnable() {
+                    @Override
                     public void run() {
-                        if (!touched) {
-                            System.arraycopy(fresh, 0, values, 0, COUNT);
-                            if (cb != null) cb.onValuesLoaded(Arrays.copyOf(values, COUNT));
+                        int[] snapshot = null;
+                        synchronized (lock) {
+                            if (!touched) {
+                                System.arraycopy(fresh, 0, values, 0, COUNT);
+                                snapshot = Arrays.copyOf(values, COUNT);
+                            }
                         }
+                        if (snapshot != null && cb != null) cb.onValuesLoaded(snapshot);
                         saveCached();
                         loading = false;
                     }
@@ -152,19 +149,22 @@ public final class PictureRepository {
     }
 
     private void loadCached() {
-        try {
-            for (int i = 0; i < COUNT; i++) values[i] = prefs.getInt(COLUMN[i], DEFAULTS[i]);
-            srcType = prefs.getInt("srcType", srcType);
-            modeType = prefs.getInt("modeType", modeType);
-        } catch (Throwable ignored) {
-            System.arraycopy(DEFAULTS, 0, values, 0, COUNT);
+        synchronized (lock) {
+            try {
+                for (int i = 0; i < COUNT; i++) values[i] = prefs.getInt(COLUMN[i], DEFAULTS[i]);
+                srcType = prefs.getInt("srcType", srcType);
+                modeType = prefs.getInt("modeType", modeType);
+            } catch (Throwable ignored) {
+                System.arraycopy(DEFAULTS, 0, values, 0, COUNT);
+            }
         }
     }
 
     private void saveCached() {
+        int[] snap = snapshotValues();
         try {
             SharedPreferences.Editor ed = prefs.edit();
-            for (int i = 0; i < COUNT; i++) ed.putInt(COLUMN[i], values[i]);
+            for (int i = 0; i < COUNT; i++) ed.putInt(COLUMN[i], snap[i]);
             ed.putInt("srcType", srcType);
             ed.putInt("modeType", modeType);
             ed.apply();
@@ -172,21 +172,19 @@ public final class PictureRepository {
         }
     }
 
-    private void findManager(StringBuilder log) {
+    private void findManager() {
         try {
             Class<?> tm = Class.forName("com.mstar.android.tvapi.common.TvManager");
             Object tv = tm.getMethod("getInstance").invoke(null);
             pm = tm.getMethod("getPictureManager").invoke(tv);
-            log.append("менеджер: ").append(pm == null ? "нет" : "есть").append('\n');
-        } catch (Throwable t) {
+        } catch (Throwable ignored) {
             pm = null;
-            log.append("менеджер: ошибка ").append(t).append('\n');
         }
     }
 
-    private int[] readValues(StringBuilder log) {
-        resolveContext(log);
-        int[] out = Arrays.copyOf(values, COUNT);
+    private int[] readValues() {
+        resolveContext();
+        int[] out = snapshotValues();
         Cursor c = null;
         try {
             c = app.getContentResolver().query(Uri.parse(AUTHORITY), null,
@@ -196,10 +194,10 @@ public final class PictureRepository {
                 if (c != null) c.close();
                 c = app.getContentResolver().query(Uri.parse(AUTHORITY), null, null, null, null);
                 if (c != null && c.moveToFirst()) {
-                    srcType = c.getInt(c.getColumnIndex("InputSrcType"));
-                    modeType = c.getInt(c.getColumnIndex("PictureModeType"));
-                    log.append("первая строка: источник=").append(srcType)
-                            .append(" режим=").append(modeType).append('\n');
+                    int sCol = c.getColumnIndex("InputSrcType");
+                    int mCol = c.getColumnIndex("PictureModeType");
+                    if (sCol >= 0) srcType = c.getInt(sCol);
+                    if (mCol >= 0) modeType = c.getInt(mCol);
                 }
             }
             if (c != null && c.getCount() > 0 && c.getPosition() >= 0) {
@@ -207,12 +205,8 @@ public final class PictureRepository {
                     int ci = c.getColumnIndex(COLUMN[i]);
                     if (ci >= 0) out[i] = c.getInt(ci);
                 }
-                log.append("прочитано: подсветка=").append(out[0]).append(" яркость=").append(out[1])
-                        .append(" контрастность=").append(out[2]).append(" насыщенность=").append(out[3])
-                        .append(" резкость=").append(out[4]).append(" оттенок=").append(out[5]).append('\n');
             }
-        } catch (Throwable t) {
-            log.append("чтение базы: ошибка ").append(t).append('\n');
+        } catch (Throwable ignored) {
         } finally {
             if (c != null) {
                 try { c.close(); } catch (Throwable ignored) {}
@@ -221,7 +215,7 @@ public final class PictureRepository {
         return out;
     }
 
-    private void resolveContext(StringBuilder log) {
+    private void resolveContext() {
         try {
             Class<?> tm = Class.forName("com.mstar.android.tvapi.common.TvManager");
             Object tv = tm.getMethod("getInstance").invoke(null);
@@ -236,7 +230,6 @@ public final class PictureRepository {
             if (mode instanceof Integer) modeType = (Integer) mode;
         } catch (Throwable ignored) {
         }
-        log.append("источник=").append(srcType).append(" режим=").append(modeType).append('\n');
     }
 
     private void applyHardware(int idx, int val) {
@@ -246,30 +239,31 @@ public final class PictureRepository {
             app.getContentResolver().update(Uri.parse(AUTHORITY), cv,
                     "InputSrcType=? AND PictureModeType=?",
                     new String[]{String.valueOf(srcType), String.valueOf(modeType)});
-        } catch (Throwable t) {
-            writeLog("запись " + COLUMN[idx] + ": ошибка " + t + "\n");
+        } catch (Throwable ignored) {
         }
         nudge(idx, val);
     }
 
     private void nudge(int idx, int val) {
-        if (pm == null) return;
         try {
             if (idx == 0) {
-                Class<?> c = Class.forName("com.mstar.android.tv.TvPictureManager");
-                Object m = c.getMethod("getInstance").invoke(null);
-                c.getMethod("setBacklight", int.class).invoke(m, val);
-            } else {
-                pm.getClass().getMethod(NUDGE[idx], short.class).invoke(pm, (short) val);
+                // Подсветка идёт через TvPictureManager и не зависит от PictureManager (pm).
+                if (tvPm == null) {
+                    Class<?> c = Class.forName("com.mstar.android.tv.TvPictureManager");
+                    tvPm = c.getMethod("getInstance").invoke(null);
+                    nudgeMethods[0] = c.getMethod("setBacklight", int.class);
+                }
+                if (tvPm != null && nudgeMethods[0] != null) {
+                    nudgeMethods[0].invoke(tvPm, val);
+                }
+            } else if (pm != null) {
+                Method m = nudgeMethods[idx];
+                if (m == null) {
+                    m = pm.getClass().getMethod(NUDGE[idx], short.class);
+                    nudgeMethods[idx] = m;
+                }
+                m.invoke(pm, (short) val);
             }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void writeLog(String text) {
-        File f = new File(app.getFilesDir(), "picpanel.txt");
-        try (FileOutputStream out = new FileOutputStream(f, false)) {
-            out.write(text.getBytes("UTF-8"));
         } catch (Throwable ignored) {
         }
     }

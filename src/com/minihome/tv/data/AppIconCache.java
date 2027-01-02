@@ -46,8 +46,7 @@ public final class AppIconCache implements IconCache {
         Bitmap src = ((BitmapDrawable) d).getBitmap();
         if (src == null || src.isRecycled()) return d;
         int w = src.getWidth(), h = src.getHeight();
-        int threshold = maxPx + (maxPx >> 2);
-        if (w <= threshold && h <= threshold) return d;
+        if (w <= maxPx && h <= maxPx) return d;
         int nw, nh;
         if (w >= h) {
             nw = maxPx;

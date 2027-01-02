@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
+import com.minihome.tv.weather.WeatherEffects;
+
 /**
  * Значок погоды: солнце, облако, дождь, гроза или снег.
  */
@@ -32,10 +34,10 @@ public final class WeatherIcon extends IconView {
         float w = getWidth(), h = getHeight();
         canvas.scale(0.84f, 0.84f, w * 0.5f, h * 0.5f);
         float m = Math.min(w, h);
-        boolean sun = code == 0 || code == 1 || code == 2;
-        boolean rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
-        boolean snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
-        boolean storm = code >= 95;
+        boolean sun = WeatherEffects.isSun(code);
+        boolean rain = WeatherEffects.isRain(code);
+        boolean snow = WeatherEffects.isSnow(code);
+        boolean storm = WeatherEffects.isStorm(code);
 
         if (sun && !rain && !snow && !storm) {
             paint.setStyle(Paint.Style.FILL);

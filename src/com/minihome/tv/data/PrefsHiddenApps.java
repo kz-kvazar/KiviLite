@@ -3,6 +3,7 @@ package com.minihome.tv.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -19,8 +20,9 @@ public final class PrefsHiddenApps implements HiddenApps {
     private final Set<String> hidden = new HashSet<String>();
 
     public PrefsHiddenApps(Context ctx) {
-        prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        hidden.addAll(prefs.getStringSet(KEY, new HashSet<String>()));
+        prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Set<String> saved = prefs.getStringSet(KEY, Collections.<String>emptySet());
+        if (saved != null) hidden.addAll(saved);
     }
 
     @Override

@@ -22,6 +22,9 @@ import com.minihome.tv.picture.PictureRepository;
  */
 public final class PicturePanelActivity extends Activity implements PicturePanelView.Host {
 
+    /** Аппаратный код кнопки SOURCE на пульте KIVI 43UK32G (общий с SourceKeyService). */
+    static final int KEY_SOURCE_TV = 255;
+
     private static final String EXTRA_CLOSE = "close";
     static volatile boolean visible;
 
@@ -88,7 +91,7 @@ public final class PicturePanelActivity extends Activity implements PicturePanel
         repo.refreshAsync(new PictureRepository.Callback() {
             @Override
             public void onValuesLoaded(int[] values) {
-                if (!isFinishing()) view.updateAll(values);
+                if (!isFinishing() && !isDestroyed()) view.updateAll(values);
             }
         });
     }
@@ -134,7 +137,8 @@ public final class PicturePanelActivity extends Activity implements PicturePanel
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent ev) {
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == 255) {
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE
+                || keyCode == KEY_SOURCE_TV) {
             finish();
             return true;
         }

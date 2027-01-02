@@ -5,15 +5,16 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
+import com.minihome.tv.core.Texts;
 import com.minihome.tv.model.AppEntry;
 
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Каталог установленных приложений через PackageManager.
@@ -26,16 +27,7 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
     private final PackageManager pm;
     private final HashSet<String> skip = new HashSet<String>();
     private final HashMap<String, String> labels = new HashMap<String, String>();
-    private final HashMap<String, String> lowerNames = new HashMap<String, String>();
     private List<AppEntry> cachedList;
-    private final Comparator<AppEntry> byName = new Comparator<AppEntry>() {
-        public int compare(AppEntry a, AppEntry b) {
-            String la = lowerNames.get(a.pkg);
-            String lb = lowerNames.get(b.pkg);
-            int c = (la == null ? "" : la).compareTo(lb == null ? "" : lb);
-            return c != 0 ? c : a.pkg.compareTo(b.pkg);
-        }
-    };
 
     public InstalledAppCatalog(Context ctx, String[] skipPackages) {
         this.ctx = ctx.getApplicationContext();
@@ -57,9 +49,16 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
         // 2. Затем обычные активности (CATEGORY_LAUNCHER) для пакетов, ещё не попавших в список
         collect(Intent.CATEGORY_LAUNCHER, false, self, present, out);
 
-        Collections.sort(out, byName);
+        final Collator collator = Collator.getInstance(Texts.locale());
+        collator.setStrength(Collator.PRIMARY);
+        Collections.sort(out, new Comparator<AppEntry>() {
+            @Override
+            public int compare(AppEntry a, AppEntry b) {
+                int c = collator.compare(a.label, b.label);
+                return c != 0 ? c : a.pkg.compareTo(b.pkg);
+            }
+        });
         labels.keySet().retainAll(present);
-        lowerNames.keySet().retainAll(present);
         cachedList = Collections.unmodifiableList(out);
         return cachedList;
     }
@@ -85,10 +84,8 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
         cachedList = null;
         if (pkg == null) {
             labels.clear();
-            lowerNames.clear();
         } else {
             labels.remove(pkg);
-            lowerNames.remove(pkg);
         }
     }
 
@@ -97,9 +94,9 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
         String cached = labels.get(pkg);
         if (cached != null) return cached;
         try {
-            String label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+            CharSequence cs = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            String label = (cs != null && cs.length() > 0) ? cs.toString() : pkg;
             labels.put(pkg, label);
-            lowerNames.put(pkg, label.toLowerCase(Locale.ROOT));
             return label;
         } catch (Throwable t) {
             return pkg;
@@ -109,10 +106,10 @@ public final class InstalledAppCatalog implements AppCatalog, LabelResolver {
     private String labelOf(String pkg, ResolveInfo ri) {
         String label = labels.get(pkg);
         if (label == null) {
-            label = String.valueOf(ri.loadLabel(pm));
+            CharSequence cs = ri.loadLabel(pm);
+            label = (cs != null && cs.length() > 0) ? cs.toString() : pkg;
             labels.put(pkg, label);
         }
-        if (!lowerNames.containsKey(pkg)) lowerNames.put(pkg, label.toLowerCase(Locale.ROOT));
         return label;
     }
 }

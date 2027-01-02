@@ -101,8 +101,11 @@ public final class TileIcon extends IconView {
             case 3:
                 paint.setColor(accent);
                 canvas.drawRoundRect(rect(w * 0.22f, h * 0.36f, w * 0.78f, h * 0.74f), dp(9), dp(9), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(2f, dp(3f)));
                 canvas.drawLine(w * 0.36f, h * 0.36f, w * 0.29f, h * 0.22f, paint);
                 canvas.drawLine(w * 0.64f, h * 0.36f, w * 0.71f, h * 0.22f, paint);
+                paint.setStyle(Paint.Style.FILL);
                 paint.setColor(light);
                 canvas.drawCircle(w * 0.38f, h * 0.53f, m * 0.055f, paint);
                 canvas.drawCircle(w * 0.62f, h * 0.53f, m * 0.055f, paint);

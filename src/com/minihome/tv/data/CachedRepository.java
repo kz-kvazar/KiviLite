@@ -7,9 +7,9 @@ import android.os.Looper;
 
 import com.minihome.tv.net.NetStatus;
 
+import com.minihome.tv.core.Threads;
+
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Общая основа для кешируемых данных из сети (погода, курсы).
@@ -22,16 +22,7 @@ public abstract class CachedRepository<T> {
         void onValue(T value);
     }
 
-    private static final ExecutorService IO = Executors.newFixedThreadPool(2, new ThreadFactory() {
-        private int seq;
-        @Override
-        public Thread newThread(Runnable r) {
-            Thread t = new Thread(r, "repo-io-" + (++seq));
-            t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY + 1);
-            return t;
-        }
-    });
+    private static final ExecutorService IO = Threads.pool(2, 30L, Thread.MIN_PRIORITY + 1, "repo-io");
 
     private final SharedPreferences prefs;
     private final long ttlMs;
@@ -39,8 +30,8 @@ public abstract class CachedRepository<T> {
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private volatile boolean loading;
-    private T current;
-    private Sink<T> sink;
+    private volatile T current;
+    private volatile Sink<T> sink;
 
     protected CachedRepository(Context ctx, String prefsName, long ttlMs, NetStatus net) {
         this.prefs = ctx.getApplicationContext().getSharedPreferences(prefsName, Context.MODE_PRIVATE);
@@ -60,12 +51,14 @@ public abstract class CachedRepository<T> {
     public final void refresh(boolean force) {
         if (loading) return;
         T cur = current;
-        long now = System.currentTimeMillis();
-        if (!force && cur != null && now - stamp(cur) < ttlMs) return;
+        long age = System.currentTimeMillis() - (cur == null ? 0L : stamp(cur));
+        // age >= 0 защищает от «вечно свежего» кэша при переводе часов ТВ назад (до NTP-синхронизации).
+        if (!force && cur != null && age >= 0L && age < ttlMs) return;
         if (!net.online()) return;
         loading = true;
         final T prev = cur;
         IO.execute(new Runnable() {
+            @Override
             public void run() {
                 try {
                     final T fresh = fetch(prev);
@@ -73,6 +66,7 @@ public abstract class CachedRepository<T> {
                         store(prefs, fresh);
                         current = fresh;
                         ui.post(new Runnable() {
+                            @Override
                             public void run() {
                                 Sink<T> s = sink;
                                 if (s != null) s.onValue(fresh);

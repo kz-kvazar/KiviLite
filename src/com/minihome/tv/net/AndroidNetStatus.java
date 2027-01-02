@@ -50,7 +50,7 @@ public final class AndroidNetStatus implements NetStatus {
         try {
             if (Build.VERSION.SDK_INT >= 23) {
                 NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-                if (nc != null) {
+                if (nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
                     if (nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return ETHERNET;
                     if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return WIFI;
                 }

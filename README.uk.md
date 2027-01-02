@@ -6,7 +6,13 @@
 (MStar / Kivi / Funshion, Android 5–7). Зібраний і перевірений на **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Версія 2.0.19.** Лаунчер стабільний і перевірений на залізі. Останні зміни: 2.0.19
+**Версія 2.0.20.** Лаунчер стабільний і перевірений на залізі. Останні зміни: 2.0.20
+(наскрізна ревізія 55 файлів + зменшення APK/RAM/CPU: APK `111 226 → 70 197 Б` (−36.9%), `classes.dex` `95 808 Б`,
+WebP-іконка/банер, `aapt2 optimize`, `javac -g:none`, фон сяйва у `RGB_565` (−50% RAM/bandwidth),
+`ALPHA_8` для сніжинок і спалахів салюту, видалено `backdropPixels` 130 КБ у `GlassDrops`,
+`allowCoreThreadTimeOut` через `core/Threads`, відновлено `ACTION_REFRESH`, виправлено `+999°`, гонку `Bitmap.recycle()`,
+антени `TileIcon`, потокобезпеку `CachedRepository`/`PictureRepository`, `StateListDrawable` панелі зображення,
+`Collator`-сортування, межі D-pad і TalkBack, строгий `javac -Xlint -Werror`), 2.0.19
 (оптимізація та прискорення роботи: адаптивна частота кадрів `198 мс` для статичних шарів і `33 мс` для руху,
 кеш шейдерів `SunLayer`, кеш пікселів тла й `Math.sqrt` у `GlassDrops`, SoA і групування спрайтів у `Precipitation`,
 кеш каталогу застосунків і даунскейл великих іконок до `78 dp`, прибрано overdraw вікна та `LAYER_TYPE_SOFTWARE` в іконках шапки,
@@ -48,9 +54,9 @@ TV-прапори маніфесту, `PicturePanelActivity` `exported="false"`,
 
 | Метрика | Значення |
 |---|---|
-| Розмір APK | **111 226 Б** (стиснутий реліз, з іконкою та TV-банером PNG-32) |
-| Розмір dex | **98 256 Б** після R8 |
-| Вихідний код | **6 544** рядки Java (54 файли), 0 XML-розміток |
+| Розмір APK | **70 197 Б** (стиснутий реліз, з іконкою та TV-банером WebP) |
+| Розмір dex | **95 808 Б** після R8 |
+| Вихідний код | **6 789** рядків Java (55 файлів), 0 XML-розміток |
 | Зовнішні залежності | **немає** (тільки `android.jar`) |
 | Пам'ять на телевізорі | **PSS ≈ 12,0 МБ** (private dirty ≈ 9 МБ) |
 | CPU у простої | **≈ 0%** (у `dumpsys cpuinfo` не з'являється) |
@@ -225,7 +231,7 @@ keytool -genkeypair -keystore my.keystore -alias lite -keyalg RSA -keysize 2048 
 ```
 AndroidManifest.xml                     HOME-активність, служба SOURCE, дозволи
 build.ps1                               збирання: aapt2 → javac → d8 → zipalign → apksigner
-res/drawable-xhdpi/                     іконка (96×96) і Android TV банер (320×180), PNG-32
+res/drawable-xhdpi/                     іконка (96×96) і Android TV банер (320×180), WebP
 res/values/strings.xml                  назва застосунку та опис служби
 res/xml/source_keys.xml                 конфіг служби доступності (перехоплення клавіш)
 src/com/minihome/tv/Deps.java           точка складання залежностей (корінь, 0 циклів пакетів)

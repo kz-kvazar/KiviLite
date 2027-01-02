@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.SoundEffectConstants;
 import android.view.View;
@@ -56,6 +57,8 @@ public final class MainActivity extends Activity implements
         HomeScreen.Host, AppGridAdapter.Host, AppMenu.Host,
         NetStatus.Listener, WeatherRepository.Listener, RatesRepository.Listener {
 
+    /** Запрос из панели Kivi (кнопка «Обновить»): принудительно обновляет погоду и курсы. */
+    public static final String ACTION_REFRESH = "com.minihome.tv.action.REFRESH";
     private static final String ACTION_WX_DEBUG = "com.minihome.tv.WX";
     private static final String ACTION_NET_REFRESH = "com.minihome.tv.NET_REFRESH";
 
@@ -87,25 +90,35 @@ public final class MainActivity extends Activity implements
     private boolean dbgRegistered;
     private String lastSignature;
     private long lastMenuAt;
+    private long scheduledTickMs = -1L;
     private int forcedEffect = -1;
     private int forcedFireworks = -1;
 
     private final Runnable bgTick = new Runnable() {
+        @Override
         public void run() {
             WeatherBackground bg = screen.background();
             bg.tickAnimation();
-            handler.postDelayed(this, bg.tickIntervalMs());
+            long interval = bg.tickIntervalMs();
+            scheduledTickMs = interval;
+            handler.postDelayed(this, interval);
         }
     };
 
     private final Runnable fitRowsTask = new Runnable() {
+        @Override
         public void run() {
             grid.fitRows();
         }
     };
 
     private final BroadcastReceiver pkgReceiver = new BroadcastReceiver() {
+        @Override
         public void onReceive(Context c, Intent i) {
+            if (i != null && Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())
+                    && i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                return;
+            }
             String pkg = null;
             if (i != null) {
                 Uri data = i.getData();
@@ -123,6 +136,7 @@ public final class MainActivity extends Activity implements
 
     /** Системные тики часов, смены часового пояса и языка — без фонового опроса по таймеру. */
     private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
+        @Override
         public void onReceive(Context c, Intent i) {
             String act = i == null ? null : i.getAction();
             if (Intent.ACTION_TIMEZONE_CHANGED.equals(act) || Intent.ACTION_LOCALE_CHANGED.equals(act)) {
@@ -141,6 +155,7 @@ public final class MainActivity extends Activity implements
 
     /** Отладочный приёмник, защищённый правом DUMP (доступен только adb shell / root / system). */
     private final BroadcastReceiver debugReceiver = new BroadcastReceiver() {
+        @Override
         public void onReceive(Context c, Intent i) {
             if (i == null) return;
             String act = i.getAction();
@@ -153,14 +168,13 @@ public final class MainActivity extends Activity implements
                         bg.setEffect(e);
                     } else {
                         Weather w = weatherRepo.current();
-                        bg.setEffect(w == null ? WeatherEffects.PLAIN : WeatherEffects.forCode(w.code));
+                        bg.setEffect(WeatherEffects.forCode(w != null && w.hasData() ? w.code : -1));
                     }
-                    rescheduleBgTick();
+                    rescheduleBgTick(false);
                 }
                 if (i.hasExtra("fw")) {
                     forcedFireworks = i.getIntExtra("fw", -1);
                     updateHolidayEffects();
-                    rescheduleBgTick();
                 }
             } else if (ACTION_NET_REFRESH.equals(act)) {
                 updateNet();
@@ -203,9 +217,13 @@ public final class MainActivity extends Activity implements
         adapter = new AppGridAdapter(this, style, grid, icons, apps, this);
         grid.setAdapter(adapter);
         grid.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
             public void onLayoutChange(View v, int l, int t, int r, int b,
                                        int ol, int ot, int or2, int ob) {
-                if (b - t != ob - ot) grid.fitRows();
+                if (b - t != ob - ot) {
+                    grid.removeCallbacks(fitRowsTask);
+                    grid.post(fitRowsTask);
+                }
             }
         });
         menu = new AppMenu(this, labels, this);
@@ -241,9 +259,18 @@ public final class MainActivity extends Activity implements
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        Intent it = getIntent();
+        boolean forceRefresh = it != null && ACTION_REFRESH.equals(it.getAction());
+        if (forceRefresh) setIntent(new Intent());
         if (!timeRegistered) {
             IntentFilter tf = new IntentFilter();
             tf.addAction(Intent.ACTION_TIME_TICK);
@@ -261,16 +288,19 @@ public final class MainActivity extends Activity implements
             updateNet();
             loadApps();
         }
-        weatherRepo.refresh(false);
-        ratesRepo.refresh(false);
-        rescheduleBgTick();
+        weatherRepo.refresh(forceRefresh);
+        ratesRepo.refresh(forceRefresh);
+        rescheduleBgTick(true);
         screen.ensureFocus(apps.size());
     }
 
-    private void rescheduleBgTick() {
+    private void rescheduleBgTick(boolean force) {
         if (!resumed || screen == null) return;
+        long interval = screen.background().tickIntervalMs();
+        if (!force && interval == scheduledTickMs) return;
+        scheduledTickMs = interval;
         handler.removeCallbacks(bgTick);
-        handler.postDelayed(bgTick, screen.background().tickIntervalMs());
+        handler.postDelayed(bgTick, interval);
     }
 
     @Override
@@ -296,11 +326,14 @@ public final class MainActivity extends Activity implements
             timeRegistered = false;
         }
         handler.removeCallbacks(bgTick);
+        scheduledTickMs = -1L;
         adapter.cancelPendingLong();
     }
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (grid != null) grid.removeCallbacks(fitRowsTask);
         weatherRepo.setListener(null);
         ratesRepo.setListener(null);
         net.stopListening();
@@ -324,7 +357,16 @@ public final class MainActivity extends Activity implements
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_BACKGROUND) icons.clear();
+        // При уходе в фон (просмотр видео/другое приложение) освобождаем ~1.5-2 МБ кадров фона;
+        // при возвращении на экран WeatherBackground пересоздаст их автоматически.
+        if (level >= TRIM_MEMORY_UI_HIDDEN && screen != null) {
+            screen.background().release();
+        }
+        if (level == TRIM_MEMORY_RUNNING_LOW
+                || level == TRIM_MEMORY_RUNNING_CRITICAL
+                || level >= TRIM_MEMORY_BACKGROUND) {
+            icons.clear();
+        }
     }
 
     @Override
@@ -358,7 +400,7 @@ public final class MainActivity extends Activity implements
 
     @Override
     public void onMenu(AppEntry app) {
-        long now = android.os.SystemClock.uptimeMillis();
+        long now = SystemClock.uptimeMillis();
         if (now - lastMenuAt < 700L) return;
         lastMenuAt = now;
         menu.showFor(app.pkg, app.label, hidden.isHidden(app.pkg));
@@ -402,11 +444,11 @@ public final class MainActivity extends Activity implements
     }
 
     private void showWeather(Weather w) {
-        if (w == null) {
+        if (w == null || !w.hasData()) {
             screen.setWeather(-1, "");
             if (forcedEffect < 0) {
-                screen.background().setEffect(WeatherEffects.PLAIN);
-                rescheduleBgTick();
+                screen.background().setEffect(WeatherEffects.forCode(-1));
+                rescheduleBgTick(false);
             }
             return;
         }
@@ -414,7 +456,7 @@ public final class MainActivity extends Activity implements
         screen.setWeather(w.code, t);
         if (forcedEffect < 0) {
             screen.background().setEffect(WeatherEffects.forCode(w.code));
-            rescheduleBgTick();
+            rescheduleBgTick(false);
         }
     }
 
@@ -476,12 +518,10 @@ public final class MainActivity extends Activity implements
         screen.background().setHolidayOverlayActive(fw);
         if (forcedEffect < 0) {
             Weather w = weatherRepo.current();
-            int eff = w == null
-                    ? (WeatherEffects.inSnowSeason() ? WeatherEffects.SNOW : WeatherEffects.PLAIN)
-                    : WeatherEffects.forCode(w.code);
-            screen.background().setEffect(eff);
+            int code = (w != null && w.hasData()) ? w.code : -1;
+            screen.background().setEffect(WeatherEffects.forCode(code));
         }
-        rescheduleBgTick();
+        rescheduleBgTick(false);
     }
 
     private void updateNet() {

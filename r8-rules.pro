@@ -2,10 +2,16 @@
 # Манифест ссылается на классы по именам, поэтому имена компонентов сохраняем,
 # а всё неиспользуемое — вырезаем и переименовываем.
 
-# Точки входа: манифест ссылается на них по именам, поэтому сохраняем классы целиком.
--keep public class com.minihome.tv.MainActivity { *; }
--keep public class com.minihome.tv.PicturePanelActivity { *; }
--keep public class com.minihome.tv.SourceKeyService { *; }
+# Официальные оптимизации R8 (как в proguard-android-optimize.txt):
+# плоский корневой пакет и разрешение инлайнинга/слияния между пакетами (меньше DEX, меньше классов в RAM).
+-repackageclasses ''
+-allowaccessmodification
+
+# Точки входа: манифест ссылается на классы по именам — сохраняем только сами классы
+# и их конструкторы по умолчанию; все внутренние поля и методы R8 может инлайнить и ужимать.
+-keep public class com.minihome.tv.MainActivity { <init>(); }
+-keep public class com.minihome.tv.PicturePanelActivity { <init>(); }
+-keep public class com.minihome.tv.SourceKeyService { <init>(); }
 
 # Вендорский API дёргается по строкам через Class.forName — статических ссылок нет,
 # поэтому достаточно не ругаться на отсутствующие в android.jar классы.

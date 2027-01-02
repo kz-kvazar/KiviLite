@@ -6,7 +6,6 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -101,6 +100,17 @@ public final class PicturePanelView {
         allRows[PictureRepository.COUNT + 1] = dispRow;
         panel.addView(dispRow);
 
+        // Явные границы фокуса на крайних строках панели (Google TV D-pad Guidelines).
+        for (int i = 0; i < allRows.length; i++) {
+            allRows[i].setId(View.generateViewId());
+        }
+        for (int i = 0; i < allRows.length; i++) {
+            allRows[i].setNextFocusUpId(i > 0 ? allRows[i - 1].getId() : allRows[i].getId());
+            allRows[i].setNextFocusDownId(i + 1 < allRows.length ? allRows[i + 1].getId() : allRows[i].getId());
+            allRows[i].setNextFocusLeftId(allRows[i].getId());
+            allRows[i].setNextFocusRightId(allRows[i].getId());
+        }
+
         TextView hint = new TextView(c);
         hint.setText(Texts.of(Texts.PIC_HINT));
         hint.setTextColor(Style.TEXT_DIM);
@@ -157,7 +167,7 @@ public final class PicturePanelView {
         row.setFocusable(true);
         row.setClickable(true);
         row.setPadding(style.dp(14), style.dp(10), style.dp(14), style.dp(10));
-        row.setBackground(rowSurface(false));
+        row.setBackground(style.panelRowCard());
         row.setContentDescription(labels[idx] + " " + initialVal);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -173,6 +183,7 @@ public final class PicturePanelView {
         lbl.setTextColor(Style.TEXT_MAIN);
         lbl.setTextSize(17f);
         lbl.setTypeface(style.fontMedium());
+        lbl.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         top.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView vv = new TextView(c);
@@ -181,12 +192,14 @@ public final class PicturePanelView {
         vv.setTextSize(17f);
         vv.setTypeface(style.fontMedium());
         vv.setSingleLine(true);
+        vv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         valViews[idx] = vv;
         top.addView(vv);
         row.addView(top);
 
         final Bar bar = new Bar(c, style);
         bar.setValue(initialVal);
+        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         bars[idx] = bar;
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, style.dp(10));
@@ -194,13 +207,14 @@ public final class PicturePanelView {
         row.addView(bar, bp);
 
         row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
             public void onFocusChange(View v, boolean has) {
-                row.setBackground(rowSurface(has));
                 bar.setFocused(has);
                 if (has) focusIdx = idx;
             }
         });
         row.setOnKeyListener(new View.OnKeyListener() {
+            @Override
             public boolean onKey(View v, int code, KeyEvent ev) {
                 if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_MINUS) {
@@ -228,20 +242,21 @@ public final class PicturePanelView {
         tv.setFocusable(true);
         tv.setClickable(true);
         tv.setPadding(style.dp(14), style.dp(11), style.dp(14), style.dp(11));
-        tv.setBackground(rowSurface(false));
+        tv.setBackground(style.panelRowCard());
         tv.setContentDescription(text);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, style.dp(6), 0, style.dp(2));
         tv.setLayoutParams(lp);
         tv.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
             public void onFocusChange(View v, boolean has) {
-                tv.setBackground(rowSurface(has));
                 if (has) focusIdx = rowIdx;
             }
         });
         tv.setOnClickListener(click);
         tv.setOnKeyListener(new View.OnKeyListener() {
+            @Override
             public boolean onKey(View v, int code, KeyEvent ev) {
                 if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
                     if (ev.getAction() == KeyEvent.ACTION_UP) {
@@ -262,25 +277,6 @@ public final class PicturePanelView {
         d.setCornerRadius(style.dp(Style.CARD_RADIUS_DP));
         d.setStroke(style.dp(1), Style.CARD_BORDER);
         return d;
-    }
-
-    private Drawable rowSurface(boolean focused) {
-        float r = style.dp(14);
-        if (!focused) {
-            GradientDrawable d = new GradientDrawable();
-            d.setColor(0x661C273A);
-            d.setCornerRadius(r);
-            d.setStroke(style.dp(1), 0x1FD8E6FA);
-            return d;
-        }
-        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Style.SURFACE_FOCUS_TOP, Style.SURFACE_FOCUS_BOT});
-        base.setCornerRadius(r);
-        GradientDrawable ring = new GradientDrawable();
-        ring.setColor(0x00000000);
-        ring.setCornerRadius(r);
-        ring.setStroke(style.dp(2.5f), Style.FOCUS_RING);
-        return new LayerDrawable(new Drawable[]{base, ring});
     }
 
     private static final class Bar extends View {

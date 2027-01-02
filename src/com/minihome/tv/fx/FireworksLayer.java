@@ -35,7 +35,6 @@ public final class FireworksLayer implements WeatherLayer {
     private static final int MAX_FLASHES = 5;
     private static final int MAX_SPARKS = 220;
 
-    private static final int TYPE_PEONY = 0;
     private static final int TYPE_RING = 1;
     private static final int TYPE_WILLOW = 2;
     private static final int TYPE_STROBE = 3;
@@ -46,7 +45,7 @@ public final class FireworksLayer implements WeatherLayer {
     private final Rect dst = new Rect();
 
     private final Bitmap[] sparkGlow = new Bitmap[PALETTE.length];
-    private final Bitmap[] flashGlow = new Bitmap[PALETTE.length];
+    private Bitmap flashMask; // один ALPHA_8 64x64 (4 КБ) вместо 6 ARGB_8888 (98 КБ)
     private Bitmap rocketGlow;
     private boolean spritesReady;
 
@@ -109,9 +108,9 @@ public final class FireworksLayer implements WeatherLayer {
         for (int i = 0; i < PALETTE.length; i++) {
             if (sparkGlow[i] != null && !sparkGlow[i].isRecycled()) sparkGlow[i].recycle();
             sparkGlow[i] = null;
-            if (flashGlow[i] != null && !flashGlow[i].isRecycled()) flashGlow[i].recycle();
-            flashGlow[i] = null;
         }
+        if (flashMask != null && !flashMask.isRecycled()) flashMask.recycle();
+        flashMask = null;
         if (rocketGlow != null && !rocketGlow.isRecycled()) rocketGlow.recycle();
         rocketGlow = null;
         spritesReady = false;
@@ -215,7 +214,7 @@ public final class FireworksLayer implements WeatherLayer {
         int ox = b.left, oy = b.top;
         float scale = h / 1080f;
 
-        // 1. Мягкие отблески взрывов на ночном небе
+        // 1. Мягкие отблески взрывов на ночном небе (один ALPHA_8 спрайт, окрашиваемый цветом залпа)
         for (int i = 0; i < MAX_FLASHES; i++) {
             if (fMaxAge[i] <= 0f || fAge[i] >= fMaxAge[i]) continue;
             float t = fAge[i] / fMaxAge[i];
@@ -223,13 +222,14 @@ public final class FireworksLayer implements WeatherLayer {
             int alpha = (int) (inv * inv * 165f);
             if (alpha <= 2) continue;
             float r = fRadius[i] * (0.48f + 0.85f * t);
-            bmpPaint.setAlpha(alpha);
+            bmpPaint.setColor((alpha << 24) | PALETTE[fColor[i]]);
             int cx = ox + Math.round(fx[i]);
             int cy = oy + Math.round(fy[i]);
             int ri = Math.round(r);
             dst.set(cx - ri, cy - ri, cx + ri, cy + ri);
-            canvas.drawBitmap(flashGlow[fColor[i]], null, dst, bmpPaint);
+            canvas.drawBitmap(flashMask, null, dst, bmpPaint);
         }
+        bmpPaint.setColor(0xFFFFFFFF);
 
         // 2. Взлетающие ракеты с золотым хвостом
         for (int i = 0; i < MAX_ROCKETS; i++) {
@@ -414,23 +414,23 @@ public final class FireworksLayer implements WeatherLayer {
         try {
             for (int i = 0; i < PALETTE.length; i++) {
                 sparkGlow[i] = makeGlow(28, PALETTE[i], true);
-                flashGlow[i] = makeGlow(64, PALETTE[i], false);
             }
+            flashMask = makeGlow(64, 0xFFFFFF, false);
             rocketGlow = makeGlow(28, 0xFFE699, true);
             spritesReady = true;
         } catch (Throwable ignored) {
-            spritesReady = false;
+            release();
         }
     }
 
     private static Bitmap makeGlow(int size, int rgb, boolean hotCore) {
-        Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Bitmap bm = Bitmap.createBitmap(size, size, hotCore ? Bitmap.Config.ARGB_8888 : Bitmap.Config.ALPHA_8);
         Canvas c = new Canvas(bm);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float r = size * 0.5f;
         int[] colors = hotCore
                 ? new int[]{0xFFFFFFFF, (0xE8 << 24) | rgb, (0x5A << 24) | rgb, 0x00000000}
-                : new int[]{(0x90 << 24) | rgb, (0x38 << 24) | rgb, 0x00000000};
+                : new int[]{0x90FFFFFF, 0x38FFFFFF, 0x00000000};
         float[] stops = hotCore
                 ? new float[]{0f, 0.24f, 0.56f, 1f}
                 : new float[]{0f, 0.45f, 1f};

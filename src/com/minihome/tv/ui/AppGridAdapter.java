@@ -44,7 +44,6 @@ public final class AppGridAdapter extends BaseAdapter {
         String label;
         String shownText;
         int shownColor;
-        float lastScale;
         int boundVersion;
         boolean bgEdit;
         boolean bgHidden;
@@ -69,6 +68,7 @@ public final class AppGridAdapter extends BaseAdapter {
     private boolean menuShown;
 
     private final View.OnClickListener click = new View.OnClickListener() {
+        @Override
         public void onClick(View v) {
             Holder h = (Holder) v.getTag();
             if (h.position < 0 || h.position >= apps.size()) return;
@@ -78,13 +78,18 @@ public final class AppGridAdapter extends BaseAdapter {
         }
     };
     private final View.OnLongClickListener longClick = new View.OnLongClickListener() {
+        @Override
         public boolean onLongClick(View v) {
+            // Отменяем собственный таймер удержания, чтобы при удержании OK меню не открылось дважды.
+            cancelPendingLong();
+            menuShown = true;
             Holder h = (Holder) v.getTag();
             if (h.position >= 0 && h.position < apps.size()) host.onMenu(apps.get(h.position));
             return true;
         }
     };
     private final View.OnKeyListener key = new View.OnKeyListener() {
+        @Override
         public boolean onKey(View v, int code, KeyEvent ev) {
             final Holder h = (Holder) v.getTag();
             if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_BUTTON_Y
@@ -108,6 +113,7 @@ public final class AppGridAdapter extends BaseAdapter {
                     final View target = v;
                     menuShown = false;
                     pendingLong = new Runnable() {
+                        @Override
                         public void run() {
                             pendingLong = null;
                             menuShown = true;
@@ -171,18 +177,22 @@ public final class AppGridAdapter extends BaseAdapter {
         return handler;
     }
 
+    @Override
     public int getCount() {
         return apps.size();
     }
 
+    @Override
     public Object getItem(int p) {
         return apps.get(p);
     }
 
+    @Override
     public long getItemId(int p) {
         return p;
     }
 
+    @Override
     public View getView(int position, View convert, ViewGroup parent) {
         Holder h;
         if (convert == null) {
@@ -206,6 +216,7 @@ public final class AppGridAdapter extends BaseAdapter {
 
             ImageView img = new ImageView(ctx);
             img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             img.setLayoutParams(new LinearLayout.LayoutParams(style.dp(78), style.dp(78)));
             ll.addView(img);
 
@@ -217,6 +228,7 @@ public final class AppGridAdapter extends BaseAdapter {
             tv.setGravity(Gravity.CENTER);
             tv.setMaxLines(2);
             tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams tvp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tvp.setMargins(0, style.dp(8), 0, 0);
@@ -236,10 +248,9 @@ public final class AppGridAdapter extends BaseAdapter {
             h.box.setPivotY(h.box.getHeight() / 2f);
         }
         float k = h.box.isFocused() ? Style.GRID_FOCUS_SCALE : 1f;
-        if (h.lastScale != k) {
+        if (h.box.getScaleX() != k) {
             h.box.setScaleX(k);
             h.box.setScaleY(k);
-            h.lastScale = k;
         }
 
         AppEntry e = apps.get(position);
@@ -248,8 +259,6 @@ public final class AppGridAdapter extends BaseAdapter {
             h.label = e.label;
             h.boundVersion = cacheVersion;
             h.img.setImageDrawable(icons.iconOf(e));
-            h.box.setContentDescription(e.label);
-            h.hasBg = false;
         }
         if (editable) {
             boolean hid = host.isHidden(e.pkg);
@@ -257,6 +266,7 @@ public final class AppGridAdapter extends BaseAdapter {
             int color = hid ? Style.TEXT_DIM : Style.TEXT_MAIN;
             if (!text.equals(h.shownText)) {
                 h.tv.setText(text);
+                h.box.setContentDescription(text);
                 h.shownText = text;
             }
             if (h.shownColor != color) {
@@ -272,6 +282,7 @@ public final class AppGridAdapter extends BaseAdapter {
         } else {
             if (!h.label.equals(h.shownText)) {
                 h.tv.setText(h.label);
+                h.box.setContentDescription(h.label);
                 h.shownText = h.label;
             }
             if (h.shownColor != Style.TEXT_MAIN) {

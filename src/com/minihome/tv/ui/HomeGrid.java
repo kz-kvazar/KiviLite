@@ -1,9 +1,12 @@
 package com.minihome.tv.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.drawable.ColorDrawable;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.GridView;
+import android.widget.ListAdapter;
 
 import com.minihome.tv.core.Style;
 
@@ -20,6 +23,41 @@ public final class HomeGrid extends GridView implements RowScroller {
 
     private final Style style;
     private Host host;
+    private int pendingPos;
+    private int pendingCount;
+
+    private final Runnable focusChildTask = new Runnable() {
+        @Override
+        public void run() {
+            int p = pendingPos;
+            int f = getFirstVisiblePosition();
+            View c = getChildAt(p - f);
+            if (c == null) {
+                setSelectionFromTop(p, getPaddingTop());
+                c = getChildAt(p - getFirstVisiblePosition());
+            }
+            if (c != null) c.requestFocus();
+        }
+    };
+
+    private final Runnable focusTask = new Runnable() {
+        @Override
+        public void run() {
+            if (pendingCount <= 0) return;
+            int p = Math.max(0, Math.min(pendingPos, pendingCount - 1));
+            pendingPos = p;
+            requestFocus();
+            int first = getFirstVisiblePosition();
+            int last = first + getChildCount() - 1;
+            if (p < first || p > last) {
+                setSelectionFromTop(p, getPaddingTop());
+            } else {
+                setSelection(p);
+            }
+            removeCallbacks(focusChildTask);
+            post(focusChildTask);
+        }
+    };
 
     public HomeGrid(Context c, Style style) {
         super(c);
@@ -31,7 +69,7 @@ public final class HomeGrid extends GridView implements RowScroller {
         setFocusable(true);
         setClipToPadding(false);
         setClipChildren(false);
-        setSelector(new android.graphics.drawable.ColorDrawable(0));
+        setSelector(new ColorDrawable(0));
     }
 
     public void setHost(Host h) {
@@ -39,7 +77,7 @@ public final class HomeGrid extends GridView implements RowScroller {
     }
 
     @Override
-    protected void dispatchDraw(android.graphics.Canvas c) {
+    protected void dispatchDraw(Canvas c) {
         c.save();
         c.clipRect(0, 0, getWidth(), getHeight());
         super.dispatchDraw(c);
@@ -53,7 +91,7 @@ public final class HomeGrid extends GridView implements RowScroller {
     }
 
     public void fitRows() {
-        android.widget.ListAdapter a = getAdapter();
+        ListAdapter a = getAdapter();
         if (a == null) return;
         int cols = Math.max(1, getNumColumns());
         int cnt = a.getCount();
@@ -77,7 +115,7 @@ public final class HomeGrid extends GridView implements RowScroller {
 
     @Override
     public void scrollByRow(View card, int pos, int keyCode) {
-        android.widget.ListAdapter a = getAdapter();
+        ListAdapter a = getAdapter();
         if (a == null || card == null || pos < 0) return;
         int pitch = rowPitch();
         int cols = Math.max(1, getNumColumns());
@@ -105,31 +143,11 @@ public final class HomeGrid extends GridView implements RowScroller {
         return super.onKeyDown(keyCode, ev);
     }
 
-    public void focusPosition(final int position, final int count) {
-        post(new Runnable() {
-            public void run() {
-                if (count <= 0) return;
-                final int p = Math.max(0, Math.min(position, count - 1));
-                requestFocus();
-                int first = getFirstVisiblePosition();
-                int last = first + getChildCount() - 1;
-                if (p < first || p > last) {
-                    setSelectionFromTop(p, getPaddingTop());
-                } else {
-                    setSelection(p);
-                }
-                post(new Runnable() {
-                    public void run() {
-                        int f = getFirstVisiblePosition();
-                        View c = getChildAt(p - f);
-                        if (c == null) {
-                            setSelectionFromTop(p, getPaddingTop());
-                            c = getChildAt(p - getFirstVisiblePosition());
-                        }
-                        if (c != null) c.requestFocus();
-                    }
-                });
-            }
-        });
+    public void focusPosition(int position, int count) {
+        pendingPos = position;
+        pendingCount = count;
+        removeCallbacks(focusTask);
+        removeCallbacks(focusChildTask);
+        post(focusTask);
     }
 }

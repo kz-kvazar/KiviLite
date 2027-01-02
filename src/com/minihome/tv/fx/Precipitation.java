@@ -16,9 +16,9 @@ import java.util.Random;
  * и отрисовку летящих частиц — внешний вид задаёт {@link Style} (принцип O),
  * а капли и следы на стекле вынесены в {@link DropSurface} (принципы S и D).
  *
- * Дождь строится в трёх контрастных планах глубины резкости (DOF):
- *  - дальний (46 шт.): тонкая тусклая пелена за окном;
- *  - средний (38 шт.): чёткие динамичные струи основного дождя;
+ * Дождь строится в трёх контрастных планах глубины резкости (DOF, 92 частицы):
+ *  - дальний (42 шт.): тонкая тусклая пелена за окном;
+ *  - средний (36 шт.): чёткие динамичные струи основного дождя;
  *  - ближний (14 шт.): длинные широкие размытые боке-полосы прямо перед стеклом.
  * Каждая капля и каждая росинка на стекле рождается из реально долетевшей капли.
  */
@@ -38,7 +38,11 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         abstract Bitmap sprite(int group);
 
         int groupOf(int index) {
-            return index % GROUPS;
+            return (index * GROUPS) / count;
+        }
+
+        float respawnOffset() {
+            return 24f;
         }
 
         abstract void scatter(Random rnd, int[] group, float[] size, float[] speed, float[] drift, float[] freq);
@@ -50,6 +54,10 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         abstract float spriteScale(float size);
 
         abstract int alphaOf(int group, float size);
+
+        int tint() {
+            return 0xFFFFFFFF;
+        }
 
         float hitChance(int group) {
             return 0f;
@@ -72,6 +80,11 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
     private static final class Snow extends Style {
         Snow() {
             super(100, new int[]{252, 214, 168});
+        }
+
+        @Override
+        int tint() {
+            return 0xFFEAF6FF;
         }
 
         @Override
@@ -115,8 +128,8 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
 
     /**
      * Кинематографичный дождь с ярко выраженной глубиной резкости (3 плана):
-     *  - план 0 (46 шт.): дальняя водяная дымка (тонкие, короткие, медленные, очень мягкие);
-     *  - план 1 (38 шт.): чёткий средний ливень;
+     *  - план 0 (42 шт.): дальняя водяная дымка (тонкие, короткие, медленные, очень мягкие);
+     *  - план 1 (36 шт.): чёткий средний ливень;
      *  - план 2 (14 шт.): редкие длинные широкие размытые полосы прямо перед стеклом (боке).
      */
     private static final class Rain extends Style {
@@ -131,6 +144,11 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
 
         Rain() {
             super(92, new int[]{46, 134, 108});
+        }
+
+        @Override
+        float respawnOffset() {
+            return 240f;
         }
 
         @Override
@@ -213,7 +231,7 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
     private final Style style;
     private final DropSurface surface;
     private final int count;
-    private final Paint paint = new Paint();
+    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect dst = new Rect();
     private final Random rnd = new Random();
     private final Bitmap[] sprites = new Bitmap[GROUPS];
@@ -310,7 +328,7 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
     }
 
     private void respawnTop(int i, int w, int h, float topSpread) {
-        py[i] = -240f - rnd.nextFloat() * h * topSpread;
+        py[i] = -style.respawnOffset() - rnd.nextFloat() * h * topSpread;
         px[i] = rnd.nextFloat() * (w + 260f);
         hitY[i] = pickHitY(group[i], h);
     }
@@ -329,20 +347,24 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
         if (sprites[0] == null) buildSprites();
         if (sprites[0] == null) return;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFFFFFFFF);
-        paint.setFilterBitmap(true);
+        paint.setColor(style.tint());
+        int lastAlpha = -1;
         for (int g = 0; g < GROUPS; g++) {
             Bitmap bm = sprites[g];
+            if (bm == null) continue;
             int end = groupEnd[g];
             for (int i = groupStart[g]; i < end; i++) {
-                paint.setAlpha(drawAlpha[i]);
+                int a = drawAlpha[i];
+                if (a != lastAlpha) {
+                    paint.setAlpha(a);
+                    lastAlpha = a;
+                }
                 int x = (int) px[i], y = (int) py[i];
                 dst.set(x, y, x + drawW[i], y + drawH[i]);
                 canvas.drawBitmap(bm, null, dst, paint);
             }
         }
         if (surface != null) surface.draw(canvas);
-        paint.setFilterBitmap(false);
         paint.setAlpha(255);
     }
 
@@ -389,7 +411,10 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
                 headY[g] = style.headY(bm, g);
             }
         } catch (Throwable ignored) {
-            sprites[0] = null;
+            for (int g = 0; g < GROUPS; g++) {
+                if (sprites[g] != null && !sprites[g].isRecycled()) sprites[g].recycle();
+                sprites[g] = null;
+            }
         }
     }
 
@@ -398,20 +423,21 @@ public final class Precipitation implements WeatherLayer, BackdropAware {
     }
 
     private static Bitmap makeFlake(int size, int variant) {
-        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        // ALPHA_8: в 4 раза меньше RAM и texture bandwidth на GPU Mali-450; цвет задаёт paint.setColor(tint).
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8);
         Canvas c = new Canvas(bmp);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float cx = size / 2f, cy = size / 2f;
         float r = size / 2f - 1f;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x33DCEBFF);
+        p.setColor(0x33FFFFFF);
         p.setMaskFilter(new BlurMaskFilter(size * 0.18f, BlurMaskFilter.Blur.NORMAL));
         c.drawCircle(cx, cy, r * 0.42f, p);
         p.setMaskFilter(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(1f, size / 11f));
         p.setStrokeCap(Paint.Cap.ROUND);
-        p.setColor(0xE6F2FAFF);
+        p.setColor(0xE6FFFFFF);
         for (int k = 0; k < 6; k++) {
             double a = Math.PI * k / 3.0;
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
