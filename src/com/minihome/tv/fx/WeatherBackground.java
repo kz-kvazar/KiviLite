@@ -54,8 +54,8 @@ public final class WeatherBackground extends Drawable {
     private final WeatherLayer[] layers;
     private final BackdropAware[] backdropTargets;
     private final WeatherLayer holidayOverlay;
-    /** Paint только для UI-потока (draw): без лишнего ANTI_ALIAS для прямоугольных drawBitmap/drawRect. */
-    private final Paint drawPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    /** Paint только для UI-потока (draw). */
+    private final Paint drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
 
     private volatile Bitmap[] frames;
     private int cacheW, cacheH, frameIdx, prevIdx;
@@ -296,9 +296,9 @@ public final class WeatherBackground extends Drawable {
     }
 
     private Bitmap makeFrame(int w, int h, float phase, Paint p, Path path) {
-        // Непрозрачный фон сияния в RGB_565: -50% RAM (2.59 -> 1.30 МБ) и -50% GPU texture bandwidth на Mali-450.
+        // ARGB_8888 обязателен: RGB_565 даёт заметный бандинг на тёмных градиентах сияния при 8x масштабе.
         Bitmap bm = Bitmap.createBitmap(
-                Math.max(1, w / SCALE), Math.max(1, h / SCALE), Bitmap.Config.RGB_565);
+                Math.max(1, w / SCALE), Math.max(1, h / SCALE), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bm);
         c.scale(1f / SCALE, 1f / SCALE);
         paintBackground(c, new Rect(0, 0, w, h), phase, p, path);

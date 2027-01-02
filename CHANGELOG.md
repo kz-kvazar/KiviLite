@@ -1,5 +1,14 @@
 # История версий
 
+## 2.0.21 — 2027-01-02
+
+Восстановлено качество фонового северного сияния (без отката остальных изменений 2.0.20):
+
+- **`fx/WeatherBackground`**:
+  - `makeFrame()` возвращён с `Bitmap.Config.RGB_565` на **`Bitmap.Config.ARGB_8888`** — убран 16-битный бандинг на тёмных градиентах сияния при 8× растяжении на экран `1920×1080`.
+  - В `drawPaint` возвращён `Paint.ANTI_ALIAS_FLAG` (`ANTI_ALIAS_FLAG | FILTER_BITMAP_FLAG | DITHER_FLAG`).
+- **Сборка**: `versionCode=221`, `classes.dex` 95 784 Б, APK 70 197 Б, `javac -Xlint -Werror`, `apksigner verify` (v1 + v2) и `aapt2 dump badging` OK.
+
 ## 2.0.20 — 2027-01-02
 
 Сквозная ревизия всех 54 Java-файлов (правки в 25 файлах), `AndroidManifest.xml`, R8 и сборки на ошибки, нелогичности, гонки, оптимизацию и соответствие требованиям Google по дизайну (MD3 for TV / D-pad / TalkBack) и кодингу (Google Java Style):

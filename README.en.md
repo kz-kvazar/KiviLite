@@ -6,7 +6,9 @@ A lightweight replacement for the vendor shell on cheap Android TV boxes and TVs
 (MStar / Kivi / Funshion, Android 5–7). Built and verified on an **KIVI 43UK32G**
 (MStar, Android 6.0.1, API 23, 1920×1080, density 320).
 
-**Version 2.0.20.** The launcher is stable and verified on real hardware. Latest changes: 2.0.20
+**Version 2.0.21.** The launcher is stable and verified on real hardware. Latest changes: 2.0.21
+(restored aurora background quality: switched `WeatherBackground` frames back from `RGB_565` to `ARGB_8888`
+and restored `Paint.ANTI_ALIAS_FLAG`, keeping all other 2.0.20 changes; `classes.dex` `95,784 B`, APK `70,197 B`), 2.0.20
 (full 55-file audit + APK/RAM/CPU shrink: APK `111,226 → 70,197 B` (−36.9%), `classes.dex` `95,808 B`,
 WebP icon/banner, `aapt2 optimize`, `javac -g:none`, `RGB_565` aurora frames (−50% RAM/bandwidth),
 `ALPHA_8` snow & firework flash sprites, removed `130 KB` `backdropPixels` in `GlassDrops`,
@@ -58,7 +60,7 @@ on a `Canvas`.
 | Metric | Value |
 |---|---|
 | APK size | **70,197 B** (minified release, incl. WebP icon & TV banner) |
-| dex size | **95,808 B** after R8 |
+| dex size | **95,784 B** after R8 |
 | Source | **6,789** lines of Java (55 files), 0 XML layouts |
 | External dependencies | **none** (only `android.jar`) |
 | Memory on the TV | **PSS ≈ 12.0 MB** (private dirty ≈ 9 MB) |
